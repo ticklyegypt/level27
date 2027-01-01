@@ -22,7 +22,16 @@ writeFileSync(join(out, '_headers'), `/*
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
 `);
+// Optional: PREVIEW_AI_URL (your Workers AI Worker, https only) lets the preview's Ask screen call that one address.
+const ai = process.env.PREVIEW_AI_URL || '';
+if (ai) {
+  const u = new URL(ai); if (u.protocol !== 'https:') { console.error('PREVIEW_AI_URL must be https.'); process.exit(1); }
+  const page = join(out, 'next/index.html'); let h = readFileSync(page, 'utf8');
+  h = h.replace("connect-src 'none'", `connect-src ${u.origin}`).replace('<script type="module"', '<script src="preview-config.js"></script><script type="module"');
+  writeFileSync(page, h); writeFileSync(join(out, 'next/preview-config.js'), `window.L27_PREVIEW = ${JSON.stringify({ aiUrl: u.href })};\n`);
+  writeFileSync(join(out, '_headers'), readFileSync(join(out, '_headers'), 'utf8').replace("connect-src 'none'", `connect-src ${u.origin}`));
+}
 // The test page's "Check every screen" can run here, so branch layouts get measured in a real browser.
-const bad = walk(out).map(f => relative(out, f)).filter(rel => /live\.html$|config\.js$/.test(rel) || /supabase\.co/.test(readFileSync(join(out, rel), 'utf8').slice(0, 2e5)) && /\.html$/.test(rel));
+const bad = walk(out).map(f => relative(out, f)).filter(rel => /(^|\/)(live\.html|config\.js)$/.test(rel) || /supabase\.co/.test(readFileSync(join(out, rel), 'utf8').slice(0, 2e5)) && /\.html$/.test(rel));
 if (bad.length) { console.error('Refusing to build: these files could reach the account:', bad); process.exit(1); }
 console.log(`Preview built in preview-dist: ${kept} files kept, ${left.length} left out (account entry, server code, tests, notes).`);

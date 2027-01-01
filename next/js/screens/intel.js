@@ -10,7 +10,7 @@ import { pageHead, card, empty, banner, chip } from '../ui/components.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { SUGGESTED, applyDrafts } from '../intel/engine.js';
 import { SOURCES, LOCKED_OUT, DEFAULT_SOURCES } from '../intel/contracts.js';
-import { createAssistant, localRules, mockProvider } from '../intel/assistant.js';
+import { createAssistant, localRules, mockProvider, endpointProvider } from '../intel/assistant.js';
 import { visibleInsights, setInsightState } from '../intel/insights.js';
 
 export const title = 'Ask Level 27';
@@ -20,7 +20,9 @@ const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week'
 const NS = 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
 const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, ...(store.get(KEY + ':prefs') || {}) });
 let prefs = loadPrefs(), conv = loadConv(), busy = null, openWhy = new Set();
-const providers = { local: localRules, mock: mockProvider('faithful', 400) };
+// Workers AI is used only when its Worker address is set (after you set it up); the built-in answer is always the fallback.
+const AI_URL = typeof window !== 'undefined' ? window.L27_PREVIEW?.aiUrl || window.L27_CONFIG?.aiUrl || '' : '';
+const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI' }) } : {}) };
 const assistant = createAssistant({ getState: state, today, provider: prefs.localOnly ? localRules : (providers[prefs.provider] || localRules), store,
   settings: { get localOnly() { return prefs.localOnly; }, get dailyLimit() { return prefs.dailyLimit; }, timeoutMs: 8000 } });
 
@@ -61,9 +63,9 @@ function settingsCard() {
     <label class="field"><span>Period</span><select class="input" name="period">${PERIODS.map(([k, l]) => `<option value="${k}" ${prefs.period === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="row nowrap" style="gap:8px" ${prefs.period === 'custom' ? '' : 'hidden'} id="iq-custom"><label class="field grow"><span>From</span><input class="input" type="date" name="from" value="${esc(prefs.from)}"></label><label class="field grow"><span>To</span><input class="input" type="date" name="to" value="${esc(prefs.to)}"></label></div>
     <label class="row nowrap" style="gap:8px"><input type="checkbox" name="localOnly" ${prefs.localOnly ? 'checked' : ''}> On this device only (no AI service is called)</label>
-    <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option></select></label>
+    <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option><option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
     <label class="field"><span>Keep conversations</span><select class="input" name="retention"><option value="session" ${prefs.retention === 'session' ? 'selected' : ''}>Until I leave this screen</option><option value="7d" ${prefs.retention === '7d' ? 'selected' : ''}>7 days, on this device</option><option value="30d" ${prefs.retention === '30d' ? 'selected' : ''}>30 days, on this device</option></select></label>
-    <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. No AI service is set up in this preview.</p>
+    <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. ${AI_URL ? 'Workers AI runs on the free plan with a daily limit; past it, you get the built-in answer.' : 'No AI service is set up in this preview.'}</p>
     <button class="btn ghost sm" type="button" data-act="iq-forget">Forget conversations</button></form>`, { icon: 'lock' });
 }
 
