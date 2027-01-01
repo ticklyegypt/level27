@@ -1,3 +1,4 @@
+import { openMorningCheckin } from '../flows/checkin.js';
 // Body: the adaptive training program (off until medical clearance is recorded), with its calendar, exercise library,
 // recovery center, food and energy journal and progress. The daily watch entry (sleep, steps, resting heart rate) stays as it was.
 import { isLive, state, update } from '../core/store.js';
@@ -69,7 +70,7 @@ function recoveryAsk(S, T) {
 }
 export function watchCard(S, T) {
   const y = addDays(T, -1), d = day(T), yd = day(y), ss = sleepStats(S.days, S.settings.longDays || [], T);
-  return card('Watch entry', `<p class="mute sm" style="margin-top:-6px">From your watch app, once a morning: last night's sleep, yesterday's steps and your resting heart rate.</p><div class="tiles t3" style="margin-top:10px">${tile('Sleep', d.sleep != null ? `${d.sleep} h` : '–', 'last night', { open: 'sleep', icon: 'moon', color: 'var(--mind)' })}${tile('Steps', yd.steps ? fmt(yd.steps) : '–', 'yesterday', { open: 'steps', icon: 'steps', color: 'var(--blue)' })}${tile('Resting HR', d.rhr ?? yd.rhr ?? '–', 'beats a minute', { open: 'rhr', icon: 'heart', color: 'var(--danger)' })}</div><button class="btn block" data-act="watch" style="margin-top:12px">${icon('plus')} Enter today's numbers</button>${ss.week != null ? `<p class="note">Sleep this week: ${ss.week.toFixed(1)} h a night. Before ${esc((S.settings.longLabel || 'long day').toLowerCase())}s: ${ss.beforeLong?.toFixed(1) ?? '–'} h.</p>` : ''}`, { icon: 'moon', area: 'mind' });
+  return card('Watch entry', `<p class="mute sm" style="margin-top:-6px">From your watch app, once a morning: last night's sleep, yesterday's steps and your resting heart rate.</p><div class="tiles t3" style="margin-top:10px">${tile('Sleep', d.sleep != null ? `${d.sleep} h` : '–', 'last night', { open: 'sleep', icon: 'moon', color: 'var(--mind)' })}${tile('Steps', yd.steps != null ? fmt(yd.steps) : '–', 'yesterday', { open: 'steps', icon: 'steps', color: 'var(--blue)' })}${tile('Resting HR', d.rhr ?? '–', 'on waking · bpm', { open: 'rhr', icon: 'heart', color: 'var(--danger)' })}</div><button class="btn block" data-act="watch" style="margin-top:12px">${icon('plus')} Open morning check-in</button>${ss.week != null ? `<p class="note">Sleep this week: ${ss.week.toFixed(1)} h a night. Before ${esc((S.settings.longLabel || 'long day').toLowerCase())}s: ${ss.beforeLong?.toFixed(1) ?? '–'} h.</p>` : ''}`, { icon: 'moon', area: 'mind' });
 }
 function programView(S, T) {
   const on = !isLive() && programOn(S);
@@ -146,16 +147,7 @@ function settingsSheet() {
         const lv = {}; f.querySelectorAll('[name^="lv-"]').forEach(s => { lv[s.name.slice(3)] = +s.value; });
         update(st => { const t0 = training(st); st.training = { ...t0, days, avoidLong: f.avoid.checked, sound: f.sound.checked, vibrate: f.vib.checked, moved: null, levels: { ...t0.levels, ...lv } }; }); closeSheet(true); toast('Saved'); }; } });
 }
-export function watchForm() {
-  const T = today(), d = day(T), yd = day(addDays(T, -1));
-  openSheet({ title: 'Watch entry', body: `<form id="wf" class="col" novalidate><label class="field"><span>Sleep last night (hours)</span><input class="input" name="sleep" inputmode="decimal" value="${d.sleep ?? ''}" placeholder="7.5" autofocus></label><label class="field"><span>Steps yesterday</span><input class="input" name="steps" inputmode="numeric" value="${yd.steps ?? ''}" placeholder="8000"></label><label class="field"><span>Resting heart rate</span><input class="input" name="rhr" inputmode="numeric" value="${d.rhr ?? ''}" placeholder="62"></label><small class="err" hidden></small></form><p class="note">Sleep is saved on today, steps on yesterday, the way your watch shows them.</p>`, foot: '<button class="btn pri block" form="wf">Save</button>',
-    init: el => { el.querySelector('#wf').onsubmit = e => { e.preventDefault(); const f = e.target, err = f.querySelector('.err'), v = n => f[n].value.trim() === '' ? null : +f[n].value;
-      const sl = v('sleep'), st = v('steps'), hr = v('rhr'); const bad = sl != null && !(sl >= 0 && sl <= 16) ? 'Sleep has to be between 0 and 16 hours.' : st != null && !(st >= 0 && st <= 100000) ? 'Steps look too high. Check the number.' : hr != null && !(hr >= 30 && hr <= 200) ? 'Resting heart rate is usually between 30 and 200.' : '';
-      if (bad) { err.textContent = bad; err.hidden = false; return; }
-      putDay(T, x => { if (sl != null) { if (x.sleep == null) xpAdd(x, 'body', 5); x.sleep = Math.round(sl * 2) / 2; } if (hr != null) x.rhr = Math.round(hr); });
-      if (st != null) putDay(addDays(T, -1), x => { if (!x.steps) xpAdd(x, 'body', 5); x.steps = Math.round(st); });
-      closeSheet(true); toast('Saved'); }; } });
-}
+export function watchForm() { openMorningCheckin(); }
 const histSheet = (title, key, unit, o = {}) => { const S = state(), T = today(), d30 = lastN(30, o.shift ? addDays(T, -1) : T), v = d30.map(x => S.days[x]?.[key] ?? null), have = v.filter(x => x != null);
   openSheet({ title, wide: true, body: have.length ? `<div class="stats s3">${stat('Average', o.f(avg(have)), `${plural(have.length, 'day')} logged`)}${stat('Best', o.f(o.low ? Math.min(...have) : Math.max(...have)))}${stat('Latest', o.f(have.at(-1)))}</div><div style="margin-top:14px">${(o.kind === 'line' ? line([{ vals: v, color: o.color }], d30.map(shortDate), { label: `${title}, last 30 days`, goal: o.goal, fmt: o.f }) : bars(v, d30.map(shortDate), { label: `${title}, last 30 days`, goal: o.goal, color: o.color, colorOf: o.colorOf, fmt: o.f }))}</div>${o.note ? `<p class="note">${esc(o.note)}</p>` : ''}` : empty('moon', 'No entries yet', 'Enter your watch numbers each morning to see your history.'), foot: '<button class="btn block" data-wf>Enter today\u2019s numbers</button>', init: el => el.querySelector('[data-wf]').onclick = () => watchForm() }); };
 export const open = {
