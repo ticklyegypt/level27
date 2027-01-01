@@ -17,6 +17,7 @@ import { countdownSheet, habitsSheet, profileSheet, remindersSheet } from '../fl
 import { careerPreview, exploreScreen, fieldScreen, compareScreen, trackerScreen, timelineScreen, pathScreen, careerActions } from './career-more.js';
 import { reportsPreview, reportScreen, reportActions } from './reports.js';
 const askEntry = () => typeof document !== 'undefined' && document.body?.dataset?.mode === 'account' ? '' : `<a class="btn ghost" href="#/intel" data-v3="entry">${icon('spark')} Ask Level 27 <span class="chip info">V3 preview</span></a>`;
+const agentEntry = () => typeof document !== 'undefined' && document.body?.dataset?.mode === 'account' ? '' : `<a class="btn ghost" href="#/agent" data-v5="entry">${icon('spark')} Personal Agent</a>`;
 const connectEntry = () => typeof document !== 'undefined' && document.body?.dataset?.mode === 'account' ? '' : `<a class="btn ghost" href="#/connect" data-v4="entry">${icon('link')} Connections <span class="chip info">V4 preview</span></a>`;
 export const title = 'You';
 /** Badges are worked out from your data each time, never stored, so they can't drift from what you did. Nothing for the pod log. */
@@ -68,7 +69,7 @@ export function render(S, r) {
   if (r.rest[0] === 'timeline') return timelineScreen(S);
   if (['weekly','monthly'].includes(r.rest[0])) return reportScreen(S,r.rest[0]);
   if (r.rest[0] === 'career') return pageHead('Career path', 'Skills, learning and applications', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>') + `<div style="max-width:820px">${careerCard(S, T, true)}${careerPreview(S)}</div>`;
-  return pageHead('You', 'Your level, your tree and your plans', askEntry() + connectEntry()) + `<div class="grid"><div>${playerCard(S, T)}${treeCard(S)}</div><div>${badgesCard(S, T)}${habitsCard(S, T)}</div><div>${visionCard(S, T)}${careerCard(S, T, false)}${careerPreview(S)}</div><div>${timelineCard(S, T)}${reportsPreview()}${settingsCard(S)}</div></div>`;
+  return pageHead('You', 'Your level, your tree and your plans', askEntry() + connectEntry() + agentEntry()) + `<div class="grid"><div>${playerCard(S, T)}${treeCard(S)}</div><div>${badgesCard(S, T)}${habitsCard(S, T)}</div><div>${visionCard(S, T)}${careerCard(S, T, false)}${careerPreview(S)}</div><div>${timelineCard(S, T)}${reportsPreview()}${settingsCard(S)}</div></div>`;
 }
 export function visionForm(id) {
   const old = id ? state().vision[id] : {}; if (!old) return; const v = {...old, obstacle: old.obstacle ?? old.inTheWay ?? old.inway ?? '', plan: old.plan ?? old.ifthen ?? ''};

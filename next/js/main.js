@@ -15,11 +15,12 @@ import * as you from './screens/you.js';
 import * as system from './screens/system.js';
 import * as intel from './screens/intel.js';
 import * as connect from './screens/connect.js';
+import * as agent from './screens/agent.js';
 import { quickAdd } from './flows/quickadd.js';
 
-const SCREENS = { today, plan, body, money, you, system, intel, connect };
+const SCREENS = { today, plan, body, money, you, system, intel, connect, agent };
 const NAV = [['today', 'Today', 'today'], ['plan', 'Plan', 'plan'], ['body', 'Body', 'body'], ['money', 'Money', 'money'], ['you', 'You', 'you']];
-export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel', 'connect'].includes(name) && accountMode()) ? name : 'today', rest }; };
+export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel', 'connect', 'agent'].includes(name) && accountMode()) ? name : 'today', rest }; };
 export const go = h => { location.hash = h; };
 
 function syncPill() {
@@ -70,7 +71,7 @@ onChange(render);
 addEventListener('l27-account-ready',render);
 $('#fab').innerHTML = icon('plus'); $('#fab').onclick = () => { if (ready() && (!accountMode() || accountUnlocked())) quickAdd(); };
 render();
-(accountMode() ? connectAccount() : boot()).then(() => { if (ready()) { render(); if(!accountMode()) startReminders(); } else if(accountMode()) addEventListener('online',()=>{if(ready()) render();}); }).catch(e => { view.failed = true; $('#main').innerHTML = banner('alert', 'Level 27 could not open its storage', `This browser refused it (${String(e?.message || e)}). Private windows sometimes do this.`, '', 'danger'); });
+(accountMode() ? connectAccount() : boot()).then(() => { if (ready()) { render(); if(!accountMode()) { startReminders(); agent.agentTick(); setInterval(agent.agentTick, 60000); } } else if(accountMode()) addEventListener('online',()=>{if(ready()) render();}); }).catch(e => { view.failed = true; $('#main').innerHTML = banner('alert', 'Level 27 could not open its storage', `This browser refused it (${String(e?.message || e)}). Private windows sometimes do this.`, '', 'danger'); });
 // Hooks for the layout test page (same preview, demo data only).
 if (!accountMode()) window.L27_TEST = testHooks();
 

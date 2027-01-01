@@ -1,7 +1,7 @@
 // How the app's data maps to records and back. Each record is one row: (col, id) -> data object.
 // Maps (days, tasks, projects ...) give one record per entry, so two devices changing different days never clash.
 // Settings is one record; the few other top-level values are kept as col 'meta', wrapped as { v: value }.
-export const MAPS = ['days', 'tasks', 'projects', 'goals', 'months', 'vision', 'ice', 'career', 'weeks', 'sessions', 'templates', 'careerPrep', 'insightState', 'importBatches'];
+export const MAPS = ['days', 'tasks', 'projects', 'goals', 'months', 'vision', 'ice', 'career', 'weeks', 'sessions', 'templates', 'careerPrep', 'insightState', 'importBatches', 'automations', 'agentRuns'];
 export const COLS = [...MAPS, 'settings', 'meta'];
 export const keyOf = (col, id) => col + '/' + id;
 
