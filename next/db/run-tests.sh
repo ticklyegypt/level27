@@ -7,6 +7,7 @@ pass=0; fail=0
 as() { # as <uuid|anon> <sql>
   local who=$1; shift
   if [ "$who" = anon ]; then $P -c "set role anon; $*" 2>&1; else $P -c "set role authenticated; set request.jwt.claim.sub = '$who'; $*" 2>&1; fi; }
+svc() { $P -c "set role service_role; $*" 2>&1; }
 check() { # check <name> <expected regex> <actual>
   if echo "$3" | grep -Eq "$2"; then pass=$((pass+1)); echo "pass  $1"; else fail=$((fail+1)); echo "FAIL  $1  -> $3"; fi; }
 
@@ -55,30 +56,71 @@ check "B's l27_put only touches B's own rows" '^ok\|1\|' "$(as $B "select * from
 check "A's t1 still A's" 'V2 edit' "$(as $A "select data->>'title' from l27_docs where id='t1'")"
 check "B sees none of A's ops" '^0$' "$(as $B "select count(*) from l27_ops where user_id='$A'")"
 check "B sees none of A's conflicts" '^0$' "$(as $B "select count(*) from l27_conflicts")"
-as $A "insert into l27_backups (kind,row_count,fingerprint,payload) values ('manual',3,'abc','[]')" >/dev/null
+check "A device can't write a backup itself" 'permission denied|row-level security' "$(as $A "insert into l27_backups (user_id,kind,row_count,fingerprint,payload) values ('$A','manual',3,'abc','[]')")"
+check "A asks the server for a backup of A's real records" '^[0-9a-f-]{36}$' "$(as $A "select l27_backup_now('manual')")"
+check "Signed out can't ask for a backup" 'permission denied|not signed in' "$(as anon "select l27_backup_now('manual')")"
+check "The backup matches the database record by record" '^t$' "$(as $A "select (select count(*) from l27_fingerprints()) = (select count(*) from l27_fingerprints() f join (select e from l27_backups, jsonb_array_elements(payload) e where kind='manual') b on b.e->>'col' = f.col and b.e->>'id' = f.id and encode(sha256(convert_to((b.e->'data')::text,'UTF8')),'hex') = f.sha256)")"
 check "A can read A's backup" '^1$' "$(as $A "select count(*) from l27_backups")"
 check "B can't read A's backup" '^0$' "$(as $B "select count(*) from l27_backups")"
-check "A can't change a backup" '^$' "$(as $A "update l27_backups set fingerprint='zzz'" | grep -v '^$'; as $A "select fingerprint from l27_backups" | grep zzz)"
+check "A can't change a backup" '^permission denied 1$' "$(echo $(as $A "update l27_backups set fingerprint='zzz'" | grep -o 'permission denied') $(as $A "select count(*) from l27_backups where fingerprint <> 'zzz'"))"
 check "A can't delete a backup" '^1$' "$(as $A "delete from l27_backups" >/dev/null; as $A "select count(*) from l27_backups")"
 check "Fingerprints for A only" '^[0-9]+$' "$(as $A "select count(*) from l27_fingerprints()")"
 check "Fingerprints for B show only B's rows" '^1$' "$(as $B "select count(*) from l27_fingerprints()")"
 
-echo "== Device linking"
-L=$(as $A "select code from l27_link_start()")
-check "A signed-in device gets a 6-digit code" '^[0-9]{6}$' "$L"
-check "The code lasts 10 minutes" '^t$' "$($P -c "select bool_and(expires_at between now() + interval '9 minutes' and now() + interval '10 minutes 1 second') from l27_link_codes")"
-L2=$(as $A "select code from l27_link_start()")
-check "A new code cancels the old one" '^1$' "$($P -c "select count(*) from l27_link_codes where user_id='$A' and used_at is null")"
-check "Only the code's fingerprint is stored, never the code" '^0\|1$' "$($P -c "select count(*) filter (where code_hash='$L2'), count(*) filter (where code_hash=encode(sha256(convert_to('$L2','UTF8')),'hex')) from l27_link_codes")"
-check "Devices can't read codes, signed in or out" '^0 0$' "$(echo $(as $A "select count(*) from l27_link_codes") $(as anon "select count(*) from l27_link_codes"))"
-check "Signed out can't ask for a code" 'permission denied|not signed in' "$(as anon "select * from l27_link_start()")"
-R="update l27_link_codes set used_at=now() where code_hash=encode(sha256(convert_to('$L2','UTF8')),'hex') and used_at is null and expires_at > now() returning user_id"
-check "The server function accepts the code once, for the right account" "^$A\$" "$($P -c "$R")"
-check "The same code is refused the second time" '^$' "$($P -c "$R")"
-check "The old, cancelled code is refused" '^$' "$($P -c "update l27_link_codes set used_at=now() where code_hash=encode(sha256(convert_to('$L','UTF8')),'hex') and used_at is null returning user_id")"
-L3=$(as $A "select code from l27_link_start()"); $P -c "update l27_link_codes set expires_at = now() - interval '1 second' where code_hash=encode(sha256(convert_to('$L3','UTF8')),'hex')" >/dev/null
-check "An expired code is refused" '^$' "$($P -c "update l27_link_codes set used_at=now() where code_hash=encode(sha256(convert_to('$L3','UTF8')),'hex') and used_at is null and expires_at > now() returning user_id")"
-check "Devices can't write or read the wrong-code log" 'row-level security|violates|^0$' "$(as anon "insert into l27_link_fails (ip_hash) values ('x')"; as $A "select count(*) from l27_link_fails")"
+echo "== Device linking, approved on a signed-in device"
+S1=$(openssl rand -hex 32); H1=$(printf %s "$S1" | sha256sum | cut -d' ' -f1)
+C1=$(as anon "select code from l27_link_request('$H1')")
+check "A new, signed-out device gets a 6-digit code" '^[0-9]{6}$' "$C1"
+check "The code lasts 5 minutes" '^t$' "$($P -c "select bool_and(expires_at between now() + interval '4 minutes' and now() + interval '5 minutes 1 second') from l27_link_requests")"
+check "Only fingerprints are stored, never the code or the secret" '^0\|0$' "$($P -c "select count(*) filter (where code_hash='$C1' or request_hash='$S1'), count(*) filter (where code_hash like '%$C1%' and length(code_hash) <> 64) from l27_link_requests")"
+check "A badly formed request is refused" 'bad request' "$(as anon "select * from l27_link_request('not-a-fingerprint')")"
+check "The same request can't be made twice" 'bad request' "$(as anon "select * from l27_link_request('$H1')")"
+check "Devices can't read link requests, signed in or out" '^0 0$' "$(echo $(as $A "select count(*) from l27_link_requests") $(as anon "select count(*) from l27_link_requests"))"
+check "The new device can't sign in before approval" '^$' "$(svc "select l27_link_redeem('$S1')")"
+check "Signed out can't approve a code" 'permission denied|not signed in' "$(as anon "select l27_link_approve('$C1')")"
+check "Your signed-in device approves the code" '^approved$' "$(as $A "select l27_link_approve('$C1')")"
+check "An approved code can't be approved again" '^wrong code$' "$(as $B "select l27_link_approve('$C1')")"
+check "Only the server function can finish the link" 'permission denied' "$(as $A "select l27_link_redeem('$S1')"; as anon "select l27_link_redeem('$S1')")"
+check "The server function gets the approving account, once" "^$A\$" "$(svc "select l27_link_redeem('$S1')")"
+check "The same link can't be used again" '^$' "$(svc "select l27_link_redeem('$S1')")"
+S2=$(openssl rand -hex 32); H2=$(printf %s "$S2" | sha256sum | cut -d' ' -f1); C2=$(as anon "select code from l27_link_request('$H2')")
+$P -c "update l27_link_requests set expires_at = now() - interval '1 second' where request_hash='$H2'" >/dev/null
+check "A code that ran out can't be approved" '^wrong code$' "$(as $A "select l27_link_approve('$C2')")"
+check "A link that ran out can't be used, even if approved" '^$' "$($P -c "update l27_link_requests set approved_by='$A' where request_hash='$H2'" >/dev/null; svc "select l27_link_redeem('$S2')")"
+S3=$(openssl rand -hex 32); H3=$(printf %s "$S3" | sha256sum | cut -d' ' -f1); C3=$(as anon "select code from l27_link_request('$H3')")
+W=$( [ "$C3" = "000000" ] && echo 000001 || echo 000000 )
+for k in 1 2 3; do as $B "select l27_link_approve('$W')" >/dev/null; done
+check "Wrong codes are counted, a code already used included" '^4$' "$($P -c "select count(*) from l27_link_fails where user_id='$B'")"
+as $B "select l27_link_approve('$W')" >/dev/null; as $B "select l27_link_approve('$W')" >/dev/null
+check "After 5 wrong codes, even the right one waits 15 minutes" 'too many wrong codes' "$(as $B "select l27_link_approve('$C3')")"
+check "That lock doesn't stop your own account" '^approved$' "$(as $A "select l27_link_approve('$C3')")"
+$P -c "delete from l27_link_requests" >/dev/null
+for k in $(seq 1 20); do as anon "select code from l27_link_request('$(openssl rand -hex 32)')" >/dev/null; done
+check "More than 20 open requests at once are refused" 'too many link requests' "$(as anon "select * from l27_link_request('$(openssl rand -hex 32)')")"
+$P -c "update l27_link_requests set expires_at = now() - interval '1 second'" >/dev/null
+check "Requests that ran out stop blocking new ones" '^[0-9]{6}$' "$(as anon "select code from l27_link_request('$(openssl rand -hex 32)')")"
+check "Devices can't write or read the wrong-code log" 'row-level security|violates|permission denied|^0$' "$(as anon "insert into l27_link_fails (user_id) values ('$A')"; as $A "select count(*) from l27_link_fails")"
+
+echo "== Server backups and history"
+check "Devices can't run the nightly backup" 'permission denied' "$(as $A "select l27_backup_nightly()"; as anon "select l27_backup_nightly()")"
+check "The nightly backup makes one backup for each account" '^2$' "$($P -c "select l27_backup_nightly()")"
+check "Each account's nightly backup holds only its own records" '^t$' "$(as $B "select bool_and(e->>'id' = 't1') from l27_backups, jsonb_array_elements(payload) e where kind='daily'")"
+$P -c "insert into l27_backups (user_id,kind,created_at,row_count,fingerprint,payload) select '$A','daily',now() - (g || ' days')::interval,0,'x','[]' from generate_series(1,40) g" >/dev/null
+$P -c "select l27_backup_nightly()" >/dev/null
+check "Only the last 30 daily backups are kept" '^30$' "$($P -c "select count(*) from l27_backups where user_id='$A' and kind='daily'")"
+check "Manual backups are never removed" '^1$' "$($P -c "select count(*) from l27_backups where user_id='$A' and kind='manual'")"
+$P -c "insert into l27_ops (user_id,op_id,col,id,rev,applied_at) values ('$A',gen_random_uuid(),'tasks','old',1,now() - interval '200 days'), ('$A',gen_random_uuid(),'tasks','recent',1,now() - interval '10 days')" >/dev/null
+$P -c "insert into l27_conflicts (user_id,col,id,device_base_rev,created_at,resolved_at,resolution) values ('$A','tasks','oldsorted',1,now() - interval '2 years',now() - interval '400 days','server'), ('$A','tasks','oldopen',1,now() - interval '2 years',null,null)" >/dev/null
+D0=$($P -c "select count(*) from l27_docs")
+check "Devices can't run the history tidy" 'permission denied' "$(as $A "select l27_history_tidy()")"
+$P -c "select l27_history_tidy()" >/dev/null
+check "Changes older than 180 days are saved in a history backup first" '^1$' "$(as $A "select count(*) from l27_backups, jsonb_array_elements(payload->'ops') e where kind='history' and e->>'id'='old'")"
+check "Then they leave the change log, and recent ones stay" '^0 1$' "$(echo $($P -c "select count(*) from l27_ops where id='old'") $($P -c "select count(*) from l27_ops where id='recent'"))"
+check "A conflict sorted over a year ago is saved, then removed" '^1 0$' "$(echo $(as $A "select count(*) from l27_backups, jsonb_array_elements(payload->'conflicts') e where kind='history' and e->>'id'='oldsorted'") $($P -c "select count(*) from l27_conflicts where id='oldsorted'"))"
+check "An unsorted conflict is never removed, however old" '^1$' "$($P -c "select count(*) from l27_conflicts where id='oldopen'")"
+check "No record is ever removed by the tidy" '^t$' "$($P -c "select count(*) = $D0 from l27_docs")"
+check "You can read and export your history backups" '^1$' "$(as $A "select count(*) from l27_backups where kind='history'")"
+check "B can't read A's history" '^0$' "$(as $B "select count(*) from l27_backups where kind='history'")"
 
 echo "== Part B (launch)"
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partB.sql 2>&1); check "Part B runs with no error" '^$' "$(echo "$out" | grep -i error)"
@@ -89,6 +131,11 @@ check "V2 save still works" '^ok\|4\|' "$(as $A "select * from l27_put('tasks','
 check "V2 new record still works" '^ok\|1\|' "$(as $A "select * from l27_put('tasks','t7','{\"title\":\"New\"}',0,'77777777-7777-7777-7777-777777777777')")"
 check "An old copy that sends a version number still can't write" 'permission denied' "$(as $A "update l27_docs set data='{\"title\":\"Forged\"}', rev=rev+1 where id='t1'")"
 check "A conflict is still saved after launch" '^conflict\|4\|' "$(as $A "select * from l27_put('tasks','t1','{\"title\":\"Late\"}',3,'88888888-8888-8888-8888-888888888888')")"
+check "A device can't write a record with another account's id" 'permission denied' "$(as $B "insert into l27_docs (user_id,col,id,data,rev) values ('$A','tasks','tz','{}',1)")"
+check "A device can't delete a record directly" 'permission denied' "$(as $A "delete from l27_docs where id='t7'")"
+check "A save that claims a newer version than the server's is a conflict" '^conflict\|' "$(as $A "select * from l27_put('tasks','t7','{\"title\":\"Jump\"}',9,'99999999-0000-0000-0000-000000000009')")"
+check "Even a server-side edit that skips the version is refused" 'read-only' "$($P -c "update l27_docs set data='{\"title\":\"Dashboard\"}' where id='t7'" 2>&1)"
+check "A device can't write a backup after launch" 'permission denied' "$(as $A "insert into l27_backups (user_id,kind,row_count,fingerprint,payload) values ('$A','manual',0,'x','[]')")"
 check "Devices can't add to the change log by hand" 'permission denied' "$(as $A "insert into l27_ops (op_id,col,id,rev) values (gen_random_uuid(),'tasks','t1',9)")"
 check "You can still mark a conflict as sorted" '^server$' "$(as $A "update l27_conflicts set resolution='server', resolved_at=now() where op_id='88888888-8888-8888-8888-888888888888' returning resolution")"
 check "Deleting the account no longer deletes its data" 'violates foreign key|restrict' "$($P -c "delete from auth.users where id='$A'" 2>&1)"
@@ -105,6 +152,7 @@ check "After rollback the version log shows Part A only" '^v2-part-a$' "$(as $A 
 check "After rollback deleting the account still doesn't delete data" 'violates foreign key|restrict' "$($P -c "delete from auth.users where id='$A'" 2>&1)"
 echo "== Rollback of Part A"
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/rollbackA.sql 2>&1); check "Rollback A runs with no error" '^$' "$(echo "$out" | grep -i error)"
+check "After rollback A the nightly backup job is gone" 'does not exist' "$($P -c "select l27_backup_nightly()" 2>&1)"
 check "After rollback A a V1-style save works" '^$' "$(as $A "insert into l27_docs (user_id,col,id,data,updated_at) values ('$A','tasks','t1','{\"title\":\"V1 only\"}',now()) on conflict (user_id,col,id) do update set data=excluded.data, updated_at=excluded.updated_at" | grep -i error)"
-check "After rollback A every record, backup and conflict is still there" '^t t t$' "$(echo $(as $A "select count(*) >= 5 from l27_docs") $(as $A "select count(*) = 1 from l27_backups") $(as $A "select count(*) >= 2 from l27_conflicts"))"
+check "After rollback A every record, backup and conflict is still there" '^t t t$' "$(echo $(as $A "select count(*) >= 5 from l27_docs") $(as $A "select count(*) >= 31 from l27_backups") $(as $A "select count(*) >= 2 from l27_conflicts"))"
 echo "$pass passed, $fail failed"

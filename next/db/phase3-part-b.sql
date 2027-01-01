@@ -29,6 +29,7 @@ alter function public.l27_put(text, text, jsonb, bigint, uuid, boolean) security
 revoke insert, update, delete on public.l27_docs from anon, authenticated;
 revoke insert, update, delete on public.l27_ops from anon, authenticated;
 revoke insert, delete on public.l27_conflicts from anon, authenticated;
+revoke insert, update, delete on public.l27_backups from anon, authenticated;
 
 -- B5. Record that Part B is in place.
 insert into public.l27_schema (version, note) values ('v2-part-b', 'Old versions read-only, writes only through l27_put')

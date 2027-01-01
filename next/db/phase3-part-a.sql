@@ -64,21 +64,23 @@ drop policy if exists "own conflicts resolve" on public.l27_conflicts;
 create policy "own conflicts resolve" on public.l27_conflicts for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- A5. Backups that can't be changed or deleted from the app, and aren't deleted with the account (no cascade link).
+--     Only the server makes them, from the real records (A11), so a backup can't be faked from a device.
 create table if not exists public.l27_backups (
-  user_id uuid not null default auth.uid(),
+  user_id uuid not null,
   backup_id uuid primary key default gen_random_uuid(),
-  kind text not null check (kind in ('auto', 'manual', 'before-change')),
+  kind text not null check (kind in ('daily', 'weekly', 'manual', 'before-change', 'history')),
   created_at timestamptz not null default now(),
   row_count int not null,
   fingerprint text not null,
   payload jsonb not null
 );
+create index if not exists l27_backups_user_kind on public.l27_backups (user_id, kind, created_at desc);
 alter table public.l27_backups enable row level security;
 drop policy if exists "own backups read" on public.l27_backups;
 create policy "own backups read" on public.l27_backups for select using (auth.uid() = user_id);
 drop policy if exists "own backups add" on public.l27_backups;
-create policy "own backups add" on public.l27_backups for insert with check (auth.uid() = user_id);
--- No update or delete policy: a saved backup can only be read.
+revoke insert, update, delete on public.l27_backups from anon, authenticated;
+-- No add, change or delete rule for devices: a saved backup can only be read.
 
 -- A6. One atomic save. It checks the version, applies the change once, and reports a conflict instead of overwriting.
 create or replace function public.l27_put(p_col text, p_id text, p_data jsonb, p_base_rev bigint, p_op uuid, p_delete boolean default false)
@@ -144,52 +146,102 @@ $$;
 revoke all on function public.l27_fingerprints() from public, anon;
 grant execute on function public.l27_fingerprints() to authenticated;
 
--- A8. Device linking with a one-time 6-digit code, in place of today's link that carries the sign-in password.
---     A signed-in device asks for a code. Only its fingerprint is stored. It works once, for 10 minutes,
---     and a new code cancels the old one. The code is checked by a small server function (see the sync design).
-create table if not exists public.l27_link_codes (
-  code_hash text primary key,
-  user_id uuid not null references auth.users (id) on delete cascade,
+-- A8. Device linking, approved on a device that's already signed in. It replaces today's link that carries the password.
+--     1. The new device makes a long random secret and sends only its fingerprint. It gets a 6-digit code to show.
+--     2. On a signed-in device you type that code, which approves the request for your account.
+--     3. The new device sends its secret to the l27-link server function, which calls l27_link_redeem and signs it in.
+--     Codes last 5 minutes and work once. Only fingerprints are stored. 5 wrong codes lock approving for 15 minutes.
+create table if not exists public.l27_link_requests (
+  request_hash text primary key,
+  code_hash text not null,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
+  approved_by uuid references auth.users (id) on delete cascade,
+  approved_at timestamptz,
   used_at timestamptz
 );
-alter table public.l27_link_codes enable row level security;
--- No policies: no device can read or write this table directly. Only l27_link_start and the server function touch it.
+create unique index if not exists l27_link_open_code on public.l27_link_requests (code_hash)
+  where approved_by is null and used_at is null;
+alter table public.l27_link_requests enable row level security;
+-- No rules: no device can read or write this table directly.
 
-create or replace function public.l27_link_start()
+create table if not exists public.l27_link_fails (
+  user_id uuid not null,
+  at timestamptz not null default now()
+);
+create index if not exists l27_link_fails_user_at on public.l27_link_fails (user_id, at);
+alter table public.l27_link_fails enable row level security;
+
+create or replace function public.l27_link_request(p_secret_hash text)
 returns table (code text, expires_at timestamptz)
 language plpgsql security definer set search_path = public as $$
 declare
-  uid uuid := auth.uid();
   c text;
-  e timestamptz := now() + interval '10 minutes';
+  e timestamptz := now() + interval '5 minutes';
 begin
-  if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
-  delete from public.l27_link_codes l where l.user_id = uid and l.used_at is null;
+  if p_secret_hash is null or p_secret_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'bad request' using errcode = '22023';
+  end if;
+  -- Codes that ran out stop blocking new ones. Their rows stay for a day as a record, then go.
+  update public.l27_link_requests r set used_at = now()
+    where r.used_at is null and r.approved_by is null and r.expires_at < now();
+  delete from public.l27_link_requests r where r.created_at < now() - interval '1 day';
+  if (select count(*) from public.l27_link_requests r where r.used_at is null and r.expires_at > now()) >= 20 then
+    raise exception 'too many link requests, try again in a few minutes' using errcode = '53400';
+  end if;
   loop
     c := lpad(((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))::bit(32)::bigint) % 1000000)::text, 6, '0');
     begin
-      insert into public.l27_link_codes (code_hash, user_id, expires_at)
-        values (encode(sha256(convert_to(c, 'UTF8')), 'hex'), uid, e);
+      insert into public.l27_link_requests (request_hash, code_hash, expires_at)
+        values (p_secret_hash, encode(sha256(convert_to(c, 'UTF8')), 'hex'), e);
       exit;
     exception when unique_violation then
-      -- The same code is already waiting for another account: draw again.
+      if exists (select 1 from public.l27_link_requests r where r.request_hash = p_secret_hash) then
+        raise exception 'bad request' using errcode = '22023';
+      end if;
+      -- The same code is already waiting for another request: draw again.
     end;
   end loop;
   return query select c, e;
 end $$;
-revoke all on function public.l27_link_start() from public, anon;
-grant execute on function public.l27_link_start() to authenticated;
+revoke all on function public.l27_link_request(text) from public;
+grant execute on function public.l27_link_request(text) to anon, authenticated;
 
--- A9. Wrong codes are counted, so guessing is stopped (10 a device address an hour, 50 in all every 10 minutes).
-create table if not exists public.l27_link_fails (
-  ip_hash text not null,
-  at timestamptz not null default now()
-);
-create index if not exists l27_link_fails_at on public.l27_link_fails (at);
-alter table public.l27_link_fails enable row level security;
--- No policies: only the server function reads and writes it.
+create or replace function public.l27_link_approve(p_code text)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  if (select count(*) from public.l27_link_fails f where f.user_id = uid and f.at > now() - interval '15 minutes') >= 5 then
+    raise exception 'too many wrong codes, wait 15 minutes' using errcode = '53400';
+  end if;
+  update public.l27_link_requests r set approved_by = uid, approved_at = now()
+    where r.code_hash = encode(sha256(convert_to(coalesce(p_code, ''), 'UTF8')), 'hex')
+      and r.approved_by is null and r.used_at is null and r.expires_at > now();
+  if found then return 'approved'; end if;
+  insert into public.l27_link_fails (user_id) values (uid);
+  return 'wrong code';
+end $$;
+revoke all on function public.l27_link_approve(text) from public, anon;
+grant execute on function public.l27_link_approve(text) to authenticated;
+
+-- Called only by the l27-link server function with the service key. It gives back the account to sign in, once.
+create or replace function public.l27_link_redeem(p_secret text)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  who uuid;
+begin
+  update public.l27_link_requests r set used_at = now()
+    where r.request_hash = encode(sha256(convert_to(coalesce(p_secret, ''), 'UTF8')), 'hex')
+      and r.approved_by is not null and r.used_at is null and r.expires_at > now()
+    returning r.approved_by into who;
+  return who;
+end $$;
+revoke all on function public.l27_link_redeem(text) from public, anon, authenticated;
+grant execute on function public.l27_link_redeem(text) to service_role;
 
 -- A10. Database version log, so the app can check which parts are in place before it syncs.
 create table if not exists public.l27_schema (
@@ -201,5 +253,99 @@ alter table public.l27_schema enable row level security;
 drop policy if exists "signed-in read schema" on public.l27_schema;
 create policy "signed-in read schema" on public.l27_schema for select to authenticated using (true);
 revoke insert, update, delete on public.l27_schema from anon, authenticated;
-insert into public.l27_schema (version, note) values ('v2-part-a', 'Versions, change log, conflicts, backups, atomic save, device codes')
+insert into public.l27_schema (version, note) values ('v2-part-a', 'Versions, change log, conflicts, backups, atomic save, device linking, nightly backups, history')
   on conflict (version) do nothing;
+
+-- A11. Backups made by the server from the real records: every night, plus one on request.
+--      The nightly job keeps the last 30 daily and 12 weekly backups. Manual, before-change and history backups are never removed.
+create or replace function public.l27_backup_make(p_user uuid, p_kind text)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  b uuid;
+begin
+  insert into public.l27_backups (user_id, kind, row_count, fingerprint, payload)
+  select p_user, p_kind, count(*),
+    encode(sha256(convert_to(coalesce(string_agg(d.col || '/' || d.id || '/' || encode(sha256(convert_to(d.data::text, 'UTF8')), 'hex'), ',' order by d.col, d.id), ''), 'UTF8')), 'hex'),
+    coalesce(jsonb_agg(jsonb_build_object('col', d.col, 'id', d.id, 'rev', d.rev, 'deleted_at', d.deleted_at, 'data', d.data) order by d.col, d.id), '[]'::jsonb)
+  from public.l27_docs d where d.user_id = p_user
+  returning backup_id into b;
+  return b;
+end $$;
+revoke all on function public.l27_backup_make(uuid, text) from public, anon, authenticated;
+
+create or replace function public.l27_backup_now(p_kind text default 'manual')
+returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  if p_kind not in ('manual', 'before-change') then raise exception 'bad request' using errcode = '22023'; end if;
+  return public.l27_backup_make(auth.uid(), p_kind);
+end $$;
+revoke all on function public.l27_backup_now(text) from public, anon;
+grant execute on function public.l27_backup_now(text) to authenticated;
+
+create or replace function public.l27_backup_nightly()
+returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  u uuid;
+  n int := 0;
+begin
+  for u in select distinct user_id from public.l27_docs loop
+    perform public.l27_backup_make(u, 'daily');
+    if extract(isodow from (now() at time zone 'Africa/Cairo')) = 5 then
+      perform public.l27_backup_make(u, 'weekly');
+    end if;
+    n := n + 1;
+  end loop;
+  delete from public.l27_backups b using (
+    select backup_id, row_number() over (partition by user_id, kind order by created_at desc) as k, kind
+    from public.l27_backups where kind in ('daily', 'weekly')
+  ) o
+  where b.backup_id = o.backup_id and ((o.kind = 'daily' and o.k > 30) or (o.kind = 'weekly' and o.k > 12));
+  return n;
+end $$;
+revoke all on function public.l27_backup_nightly() from public, anon, authenticated;
+
+-- A12. History kept as you decided: the change log for 180 days, sorted conflicts for a year after they were sorted.
+--      Before anything is removed, it's saved in a 'history' backup you can read and export. Records and unsorted
+--      conflicts are never removed.
+create or replace function public.l27_history_tidy()
+returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  u uuid;
+  n int := 0;
+begin
+  for u in
+    select user_id from public.l27_ops where applied_at < now() - interval '180 days'
+    union
+    select user_id from public.l27_conflicts where resolved_at < now() - interval '1 year'
+  loop
+    insert into public.l27_backups (user_id, kind, row_count, fingerprint, payload)
+    select u, 'history', jsonb_array_length(h.ops) + jsonb_array_length(h.conflicts),
+      encode(sha256(convert_to(h.ops::text || h.conflicts::text, 'UTF8')), 'hex'),
+      jsonb_build_object('ops', h.ops, 'conflicts', h.conflicts)
+    from (select
+      coalesce((select jsonb_agg(to_jsonb(o) order by o.applied_at) from public.l27_ops o
+                where o.user_id = u and o.applied_at < now() - interval '180 days'), '[]'::jsonb) as ops,
+      coalesce((select jsonb_agg(to_jsonb(c) order by c.resolved_at) from public.l27_conflicts c
+                where c.user_id = u and c.resolved_at < now() - interval '1 year'), '[]'::jsonb) as conflicts) h;
+    delete from public.l27_ops o where o.user_id = u and o.applied_at < now() - interval '180 days';
+    delete from public.l27_conflicts c where c.user_id = u and c.resolved_at is not null and c.resolved_at < now() - interval '1 year';
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.l27_history_tidy() from public, anon, authenticated;
+
+-- A13. The schedule: backups at 02:30 Cairo time every night, history tidy on Saturdays at 03:00.
+--      Needs the pg_cron extension, which your reminders already use. Skipped where it isn't installed.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('l27-backup-nightly', '30 0 * * *', 'select public.l27_backup_nightly()');
+    perform cron.schedule('l27-history-tidy', '0 1 * * 6', 'select public.l27_history_tidy()');
+  end if;
+end $$;

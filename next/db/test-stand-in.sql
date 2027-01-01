@@ -1,4 +1,5 @@
 -- A stand-in for Supabase, on this cloud computer only: auth schema, roles, auth.uid(), and V1's l27_docs as it is today.
+create role service_role nologin;
 create role anon nologin; create role authenticated nologin;
 create schema auth;
 create table auth.users (id uuid primary key);
@@ -19,7 +20,7 @@ create policy "own docs read" on public.l27_docs for select using (auth.uid() = 
 create policy "own docs add" on public.l27_docs for insert with check (auth.uid() = user_id);
 create policy "own docs change" on public.l27_docs for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "own docs delete" on public.l27_docs for delete using (auth.uid() = user_id);
-grant usage on schema public to anon, authenticated;
+grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on all tables in schema public to anon, authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to anon, authenticated;
 alter default privileges in schema public grant usage, select on sequences to anon, authenticated;
