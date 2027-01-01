@@ -3,7 +3,12 @@ export const TZ = 'Africa/Cairo';
 const pad = n => String(n).padStart(2, '0');
 
 /** Parts of a moment in Cairo time: date (YYYY-MM-DD), minutes since midnight, weekday (0 = Sunday). */
-export function cairoNow(d = new Date()) {
+// Test clock: the preview's interaction tests pin the day, so results don't depend on the weekday or the hour they
+// run at. Only the demo reads it (the account page loads config.js, which sets L27_CONFIG), and only from this tab.
+const CLOCK_KEY = 'l27-test-clock';
+const pinnedNow = () => { try { if (globalThis.L27_CONFIG) return null; const v = globalThis.sessionStorage?.getItem(CLOCK_KEY); return v ? +v : null; } catch { return null; } };
+export function pinClock(ms) { try { if (globalThis.L27_CONFIG) return; if (ms == null) globalThis.sessionStorage?.removeItem(CLOCK_KEY); else globalThis.sessionStorage?.setItem(CLOCK_KEY, String(ms)); } catch {} }
+export function cairoNow(d = (p => p == null ? new Date() : new Date(p))(pinnedNow())) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value]));
   const date = `${p.year}-${p.month}-${p.day}`;
   return { date, mins: (+p.hour % 24) * 60 + +p.minute, dow: dow(date) };
