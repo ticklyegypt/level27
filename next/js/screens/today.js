@@ -12,7 +12,6 @@ import { service } from '../calc/service.js';
 import { monthMoney, moneyLeft } from '../calc/money.js';
 import { prayerTimes, PRAYERS } from '../calc/prayers.js';
 import { insights } from '../calc/insights.js';
-import { podByDay, podReadings } from '../calc/pod.js';
 import { buildSuggestions } from '../calc/suggestions.js';
 import { priorities, waited } from '../calc/plan.js';
 import { wellbeingWeek } from '../calc/checkins.js';
@@ -131,18 +130,11 @@ export function render(S) {
   return `${ask ? `<div class="row" style="margin-top:16px;justify-content:flex-end">${ask}</div>` : ''}${b ? `<div class="banners" style="margin-top:16px">${b}</div>` : ''}<div class="grid" style="margin-top:16px">${heroCard(S, T)}<div>${summaryCard(S, T)}${countdownCard(S, T)}</div></div>
   <div class="grid"><div>${prioritiesCard(S, T)}</div><div>${insightsCard(S, T)}</div></div>
   ${tilesRow(S, T)}
-  <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div><div class="span">${podCard(S, T)}</div></div>
+  <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div></div>
   <div class="row no-print" style="margin:16px 0 8px"><button class="btn" data-act="paper">${icon('print')} Print today's paper</button><button class="btn ghost" data-act="breathe">${icon('wind')} Breathe for 2 minutes</button><button class="btn ghost" data-act="morning-checkin">${icon('today')} ${day(T).morningChecked ? 'Edit morning check-in' : 'Morning check-in'}</button><button class="btn ghost" data-act="checkin">${icon('moon')} ${day(T).checked ? 'Edit evening check-in' : 'Evening check-in'}</button>${dow(T) === 5 && !day(T).review ? '<button class="btn ghost" data-act="review">' + icon('calendar') + ' Friday check-in</button>' : ''}</div>`;
 }
 
-// Pod log, kept from Phase 4: a neutral counter with no XP, badges or streaks (restored after it was left out of the V2 beta).
-function podCard(S, T) {
-  const by = podByDay(S.days), r = podReadings(S.days), prev = r.filter(x => x.date < T).at(-1), d = day(T), w = lastN(7, T).map(x => by[x] ?? null), have = w.filter(v => v != null), avg7 = have.length ? Math.round(have.reduce((a, b) => a + b, 0) / have.length) : null;
-  return card('Pod log', `<p class="mute sm" style="margin-top:-6px">Type the number your pod shows, once a day. ${prev ? `Last reading ${fmt(prev.pod)} on ${esc(shortDate(prev.date))}.` : 'The first reading starts the count.'}</p><form class="row nowrap" data-form="pod" style="margin-top:10px"><label class="sr" for="podv">Number on the pod</label><input class="input" id="podv" name="v" inputmode="numeric" placeholder="${prev ? fmt(prev.pod) : 'Number on the pod'}" value="${d.pod ?? ''}"><button class="btn pri">Save</button></form>${have.length ? `<div style="margin-top:12px">${bars(w, lastN(7, T).map(x => DOW3[dow(x)]), { h: 90, label: 'Puffs a day, last 7 days', color: 'var(--sky)' })}</div><p class="sm" style="margin-top:6px">${avg7 != null ? `About ${fmt(avg7)} puffs a day over the days you logged this week.` : ''}</p>` : ''}`, { tap: 'pod', icon: 'pod', sub: by[T] != null ? `${fmt(by[T])} today` : '' });
-}
-
 export function bind(root) {
-  root.querySelector('[data-form=pod]')?.addEventListener('submit', e => { e.preventDefault(); const v = e.target.v.value.trim(); if (v === '' || !(+v >= 0)) { toast('Type the number shown on your pod.'); return; } putDay(today(), d => { d.pod = Math.round(+v); }); toast('Saved'); });
 }
 
 export const actions = {
@@ -180,8 +172,6 @@ export const actions = {
 
 // Detail pages, opened by tapping a card.
 export const open = {
-  pod: () => { const S = state(), by = podByDay(S.days), r = podReadings(S.days), d30 = lastN(30), v = d30.map(x => by[x] ?? null), have = v.filter(x => x != null);
-    openSheet({ title: 'Pod log', wide: true, body: `<div class="stats s3">${stat('Today', by[today()] != null ? fmt(by[today()]) : '–', 'puffs')}${stat('A day', have.length ? fmt(have.reduce((a, b) => a + b, 0) / have.length) : '–', `over ${plural(have.length, 'logged day')}`)}${stat('Pod shows', r.length ? fmt(r.at(-1).pod) : '–', 'last reading')}</div><h3 style="margin:20px 0 8px">Puffs a day, last 30 days</h3>${have.length ? bars(v, d30.map(shortDate), { label: 'Puffs a day, last 30 days', color: 'var(--sky)' }) : '<p class="mute sm">Log two readings to see puffs a day.</p>'}<h3 style="margin:20px 0 8px">Readings</h3>${r.slice(-10).reverse().map(x => kv(niceDate(x.date), `${fmt(x.pod)}${by[x.date] != null ? ` <span class="mute xs">(${fmt(by[x.date])})</span>` : ''}`)).join('') || '<p class="mute sm">No readings yet.</p>'}<p class="note">This log only counts. It gives no points or badges.</p>` }); },
   countdown: () => { const S = state(), T = today(), sv = service(S.settings.countdown, S.settings.longDays || [], T); if (!sv) return; const cd = S.settings.countdown;
     const months = Object.entries(sv.byMonth);
     openSheet({ title: cd.label, wide: true, body: `<div class="stats s3">${stat('Days left', fmt(sv.left), `until ${shortDate(cd.date)}`)}${stat('Weeks left', sv.weeks.toFixed(1))}${stat('Done', pct(sv.pc), sv.servicePc != null ? 'of service days' : 'of the calendar')}${stat('Service days done', fmt(sv.served), `${sv.usual} usual + ${sv.extra} extra`)}${stat('Service days left', fmt(sv.futureDays))}${stat('Blocks left', fmt(sv.blocks.length))}</div>
