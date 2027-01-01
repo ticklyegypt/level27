@@ -157,3 +157,8 @@ The V2 preview lives only in /next. The live app at the root is not changed by a
 - Fix legacy settings record key, old savings balance, old money report and sync conflicts.
 - Local insights, install manifest and static offline cache, initial account screen/PIN guard.
 - Original app remains available until production cutover checks pass.
+
+## V2 Part B database cutover
+- Safe-write RPC becomes the sole client write route for documents.
+- Direct legacy writes and permanent deletes blocked. Account deletion restricted.
+- Fresh backup and database consistency checks passed; real-client post-cutover save verification pending.

@@ -12,3 +12,6 @@ The authenticated entry is live.html. It uses the same Supabase project and exis
 - Part B and rollback, password/session rotation, one-time device linking, external encrypted automatic backup. Do not run Part B until the account app is tested in two browsers and user has an independent backup.
 - Current account Body is manual activity/recovery logging, not an adult progressive exercise prescription. The old device-data fields remain preserved. Nicotine device tracking is not exposed in V2.
 - No production records were copied into GitHub or the demo. Account access is restricted by existing Supabase RLS.
+
+## Part B
+With the owner's explicit approval, the safe-write migration was applied following a fresh verified backup. Catalog checks confirmed direct insert/update/delete/truncate permissions removed, authenticated reads and RPC access retained, anonymous RPC blocked, account deletion restricted, RLS enabled and scheduled jobs active. The backup matched the database before and after. The live-client write after Part B is the final smoke test. The rollback script restores legacy writes without deleting records; account deletion protection intentionally remains. Device linking and session rotation remain separate from this migration.
