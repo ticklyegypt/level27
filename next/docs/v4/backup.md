@@ -17,3 +17,15 @@ There is none by design: the file can't be opened without it. Keep it in a passw
 
 ## Cost
 Both fit free allowances (R2: 10 GB-month; Drive: your storage). A year of copies is well under 100 MB.
+
+## Drive upload client (built, not connected) — Jan 1, 2027
+
+`js/backup/drive.js` is written and tested against a fake Drive (`test/app/drive.test.mjs`, 8 of 8). It:
+
+- asks only for `drive.file`, so Level 27 sees the files it made in one folder, "Level 27 backups", and nothing else in your Drive
+- uploads only files already locked by `js/backup/crypt.js`; a plain backup is refused before anything is sent
+- downloads each upload again and compares its SHA-256; a copy that doesn't match is removed and reported
+- refuses to use a backup that was changed in Drive after it was saved
+- keeps the newest copy per day for 7 days, per week for 4 weeks, per month for 12 months, and only removes old copies after a new, checked one exists
+
+There is no Drive button in the app yet, on purpose: a button needs your Google Cloud project's OAuth client id (Personal mode, only you as a test user) and the Google sign-in script allowed in the page's security policy. Both are on your checklist. Until then the encrypted file download and USB copy stay the way to keep an outside backup.
