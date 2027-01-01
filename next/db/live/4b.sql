@@ -135,6 +135,7 @@ grant execute on function public.l27_fingerprints() to authenticated;
 grant select, insert on public.l27_ops to authenticated;
 grant select, insert, update on public.l27_conflicts to authenticated;
 grant select on public.l27_backups to authenticated;
+revoke all on public.l27_ops, public.l27_conflicts, public.l27_backups from anon;
 
 do $$
 begin

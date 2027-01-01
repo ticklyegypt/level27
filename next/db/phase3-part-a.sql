@@ -153,6 +153,7 @@ grant execute on function public.l27_fingerprints() to authenticated;
 grant select, insert on public.l27_ops to authenticated;
 grant select, insert, update on public.l27_conflicts to authenticated;
 grant select on public.l27_backups to authenticated;
+revoke all on public.l27_ops, public.l27_conflicts, public.l27_backups from anon;
 
 -- A8. Device linking, approved on a device that's already signed in. It replaces today's link that carries the password.
 --     1. The new device makes a long random secret and sends only its fingerprint. It gets a 6-digit code to show.
