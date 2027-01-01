@@ -131,6 +131,11 @@ $$;
 revoke all on function public.l27_fingerprints() from public, anon;
 grant execute on function public.l27_fingerprints() to authenticated;
 
+-- Access for the signed-in app, given plainly rather than relying on defaults. Backups stay read-only (A5).
+grant select, insert on public.l27_ops to authenticated;
+grant select, insert, update on public.l27_conflicts to authenticated;
+grant select on public.l27_backups to authenticated;
+
 do $$
 begin
   if (select count(*) from public.l27_docs) <> (select count(*) from l27_pre)

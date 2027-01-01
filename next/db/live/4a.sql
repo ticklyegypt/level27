@@ -33,6 +33,8 @@ drop trigger if exists l27_docs_stamp on public.l27_docs;
 create trigger l27_docs_stamp before insert or update on public.l27_docs
   for each row execute function public.l27_docs_stamp();
 create index if not exists l27_docs_user_seq on public.l27_docs (user_id, server_seq);
+-- V1 saves as the signed-in user, and the trigger draws the next number for it, so that user needs the counter.
+grant usage, select on sequence public.l27_docs_seq to authenticated, service_role;
 
 do $$
 begin

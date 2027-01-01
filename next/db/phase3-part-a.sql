@@ -23,6 +23,8 @@ drop trigger if exists l27_docs_stamp on public.l27_docs;
 create trigger l27_docs_stamp before insert or update on public.l27_docs
   for each row execute function public.l27_docs_stamp();
 create index if not exists l27_docs_user_seq on public.l27_docs (user_id, server_seq);
+-- V1 saves as the signed-in user, and the trigger draws the next number for it, so that user needs the counter.
+grant usage, select on sequence public.l27_docs_seq to authenticated, service_role;
 
 -- A3. Every applied change is logged once by its operation id, so a change sent twice is applied once.
 create table if not exists public.l27_ops (
@@ -146,6 +148,11 @@ language sql stable security invoker set search_path = public as $$
 $$;
 revoke all on function public.l27_fingerprints() from public, anon;
 grant execute on function public.l27_fingerprints() to authenticated;
+
+-- Access for the signed-in app, given plainly rather than relying on defaults. Backups stay read-only (A5).
+grant select, insert on public.l27_ops to authenticated;
+grant select, insert, update on public.l27_conflicts to authenticated;
+grant select on public.l27_backups to authenticated;
 
 -- A8. Device linking, approved on a device that's already signed in. It replaces today's link that carries the password.
 --     1. The new device makes a long random secret and sends only its fingerprint. It gets a 6-digit code to show.
