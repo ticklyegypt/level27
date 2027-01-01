@@ -75,6 +75,8 @@ export function createSync({ db, transport, lock = (fn) => fn(), now = () => Dat
 
   async function pending() { return all('outbox'); }
   async function conflicts() { return all('conflicts'); }
+  /** A conflict has been looked at: remove it from the review list. The records themselves are not touched. */
+  async function resolve(op_id) { const t = tx(['conflicts'], 'readwrite'); t.objectStore('conflicts').delete(op_id); await done(t); }
 
   async function applyServer(col, id, data, rev, deleted_at, op) {
     const t = tx(['records', 'outbox'], 'readwrite');
@@ -158,7 +160,7 @@ export function createSync({ db, transport, lock = (fn) => fn(), now = () => Dat
   function kick() { if (!stopped) Promise.resolve().then(flush); }
   function stop() { stopped = true; clearTimeout(timer); }
 
-  return { put, read, list, pending, conflicts, flush, pull, stop, remove: (col, id) => put(col, id, null, { remove: true }) };
+  return { put, read, list, pending, conflicts, resolve, flush, pull, stop, remove: (col, id) => put(col, id, null, { remove: true }) };
 }
 
 /** One tab sends at a time: the browser's lock for this account, where the browser has one. */
