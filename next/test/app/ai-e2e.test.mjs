@@ -82,3 +82,14 @@ test('local only (the default on the Ask screen) sends nothing, and the built-in
   const t0 = performance.now(); for (let i = 0; i < 200; i++) answer(S, { query: SUGGESTED[i % SUGGESTED.length] }, T);
   const ms = (performance.now() - t0) / 200; assert.ok(ms < 20, `built-in answer took ${ms.toFixed(2)} ms`); console.log(`# built-in answer: ${ms.toFixed(2)} ms on average`);
 });
+test('the live check reports the key check, speed, Neurons, the per-minute limit and today\u2019s totals', async () => {
+  const { liveCheck } = await import('../../js/intel/assistant.js');
+  const env = { AI: model('faithful'), BUDGET: budgetNs(), ALLOWED_ORIGINS: ORIGIN, PREVIEW_KEY: KEY, MAX_CALLS_PER_MINUTE: '10' };
+  const fetchImpl = (url, init = {}) => W.handle(new Request(url, { ...init, headers: { ...(init.headers || {}), Origin: ORIGIN } }), env);
+  const samples = SUGGESTED.slice(0, 4).map(q => { const r = answer(S, { query: q }, T); return { question: q, draft: r.response.answer, evidence: r.bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }; });
+  const r = await liveCheck({ url: 'https://level27-ai.example.workers.dev/', key: KEY, fetchImpl, samples });
+  assert.equal(r.noKey, 401); assert.equal(r.wrongKey, 401); assert.equal(r.summary.authOk, true);
+  assert.equal(r.summary.answered, 4); assert.ok(r.summary.avgNeurons > 0);
+  assert.equal(r.burst.ok, 6, 'the 10-a-minute cap leaves 6 after the 4 questions'); assert.equal(r.burst.limited, 6); assert.equal(r.summary.limitWorks, true);
+  assert.equal(r.usage.calls, 10); assert.ok(r.usage.avg_neurons > 0);
+});
