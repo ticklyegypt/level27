@@ -14,12 +14,32 @@ function shell(html) {
   document.getElementById('fab').hidden = true;
   document.getElementById('main').innerHTML = '<section class="card" style="max-width:480px;margin:48px auto">'+html+'</section>';
 }
-function login(message='') {
-  shell('<h1>Sign in to Level 27</h1><p class="mute sm">Use the email and password from your existing account. This loads your own records, not demo data.</p><form id="account-form" class="col" style="margin-top:16px"><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="username" required></label><label class="field"><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label><button class="btn pri block">Sign in</button><p class="sm err" role="alert">'+esc(message)+'</p></form><a class="btn ghost block" href="./#demo">Open isolated demo</a>');
-  document.getElementById('account-form').onsubmit = async e => {
-    e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); btn.disabled=true;
-    try {const {data,error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.password.value}); if(error) throw error; await start(data.session);}
-    catch(e){ login(e.message || 'Could not sign in.');}
+function login(message='', email='') {
+  shell('<h1>Sign in to Level 27</h1><p class="mute sm">Use the email from your existing account. If the password has changed, request a secure email sign-in instead.</p><form id="account-form" class="col" style="margin-top:16px"><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="username" required value="'+esc(email)+'"></label><label class="field"><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label><button class="btn pri block">Sign in</button><button type="button" id="email-login" class="btn block">Email me a sign-in link</button><p class="sm err" role="alert">'+esc(message)+'</p></form><a class="btn ghost block" href="../">Open original Level 27</a><a class="btn ghost block" href="./#demo">Open isolated demo</a>');
+  const f=document.getElementById('account-form');
+  f.onsubmit = async e => {
+    e.preventDefault(); const address=f.elements.email.value.trim(); const buttons=[...f.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
+    try {const {data,error}=await sb.auth.signInWithPassword({email:address,password:f.elements.password.value}); if(error) throw error; await start(data.session);}
+    catch(e){ login(e.message || 'Could not sign in.',address);}
+  };
+  f.querySelector('#email-login').onclick=async()=>{
+    const field=f.elements.email; if(!field.reportValidity())return;
+    const address=field.value.trim(); const buttons=[...f.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
+    f.querySelector('[role=alert]').textContent='Requesting email sign-in…';
+    try {
+      const {error}=await sb.auth.signInWithOtp({email:address,options:{shouldCreateUser:false,emailRedirectTo:new URL('../',location.href).href}});
+      if(error)throw error;
+      emailSent(address);
+    } catch(e){login(e.message||'Could not send the email. Try again later.',address);}
+  };
+}
+function emailSent(email){
+  shell('<h1>Check your email</h1><p class="mute sm">If your existing account can receive email, Supabase will send a one-time sign-in link or code. Open the link on this device, then open V2 again. If you received a code instead, enter it below.</p><form id="otp-form" class="col" style="margin-top:16px"><label class="field"><span>One-time code (if received)</span><input class="input" name="token" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6,10}"></label><button class="btn pri block">Verify code</button><p class="sm err" role="alert"></p></form><button id="email-back" class="btn ghost block">Back to sign in</button>');
+  document.getElementById('email-back').onclick=()=>login('',email);
+  document.getElementById('otp-form').onsubmit=async e=>{
+    e.preventDefault();const f=e.target,btn=f.querySelector('button');btn.disabled=true;
+    try {const {data,error}=await sb.auth.verifyOtp({email,token:f.elements.token.value.trim(),type:'email'});if(error)throw error;await start(data.session);}
+    catch(err){f.querySelector('[role=alert]').textContent=err.message||'Verification failed.';btn.disabled=false;}
   };
 }
 async function start(session) {
