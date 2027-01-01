@@ -87,3 +87,6 @@ main:focus, main:focus-visible { box-shadow: none; outline: none; }
 .player .areas .bar { background: rgba(255,255,255,.18) !important; border-radius: 99px !important; height: 6px; } .player .areas .bar i { background: #fff !important; }
 .player .areas .row b { display: inline; font-size: 20px; } .player .areas .row span { font-size: 12px; color: rgba(255,255,255,.85); }
 .badge b, .badge > span.xs { display: block; } .badge b { margin-top: 2px; font-size: var(--t-sm); }
+
+/* player card: label over number, so every area tile lines up */
+.player .areas .row { flex-direction: column; align-items: flex-start; gap: 2px; } .player .areas .row > span { white-space: nowrap; }
