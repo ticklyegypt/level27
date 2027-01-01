@@ -123,7 +123,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .steps { display: flex; gap: 6px; margin-bottom: var(--s4); } .steps i { flex: 1; height: 5px; border-radius: 9px; background: var(--soft); } .steps i.on { background: var(--blue); }
 
 /* charts */
-.chart { width: 100%; display: block; overflow: visible; } .chart text { font: 500 11px var(--font-body); fill: var(--ink-2); }
+.chart { width: 100%; max-height: 280px; display: block; overflow: visible; } .chart text { font: 500 11px var(--font-body); fill: var(--ink-2); }
 .chart .axis { stroke: var(--line); } .chart .goal { stroke: var(--ink-2); stroke-dasharray: 4 4; opacity: .6; }
 .legend { display: flex; gap: var(--s3); flex-wrap: wrap; font-size: var(--t-xs); color: var(--ink-2); margin-top: var(--s2); } .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .heat { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; } .heat span { aspect-ratio: 1; border-radius: 6px; background: var(--soft); } .heat .yes { background: var(--body); } .heat .no { background: #F3B6B6; } .heat .out { background: transparent; }
