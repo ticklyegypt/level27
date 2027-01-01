@@ -1,6 +1,6 @@
 // Body: the adaptive training program (off until medical clearance is recorded), with its calendar, exercise library,
 // recovery center, food and energy journal and progress. The daily watch entry (sleep, steps, resting heart rate) stays as it was.
-import { state, update } from '../core/store.js';
+import { isLive, state, update } from '../core/store.js';
 import { today, addDays, lastN, shortDate, niceDate, DOW3, diffDays } from '../core/time.js';
 import { fmt, plural, avg } from '../core/format.js';
 import { esc } from '../ui/dom.js';
@@ -18,10 +18,11 @@ export const when = x => x === today() ? 'Today' : x === addDays(today(), 1) ? '
 const exLine = e => `${e.planned} \u00d7 ${target(e)}`;
 const VIEWS = [['', 'Program'], ['calendar', 'Calendar'], ['library', 'Exercises'], ['recovery', 'Recovery'], ['journal', 'Food and energy'], ['progress', 'Progress']];
 
-function tabs(cur) { return `<nav class="tabs" aria-label="Body views" data-tabs>${VIEWS.map(([k, l]) => `<a href="#/body${k ? '/' + k : ''}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`; }
+function tabs(cur) { return `<nav class="tabs" aria-label="Body views" data-tabs>${VIEWS.filter(([k])=>!isLive() || !['calendar','library'].includes(k)).map(([k, l]) => `<a href="#/body${k ? '/' + k : ''}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`; }
 function runningBanner(S) { const x = running(S); if (!x) return '';
   return banner('timer', x.status === 'paused' ? `${x.name} is paused` : `${x.name} is in progress`, `Started ${x.date === today() ? 'today' : shortDate(x.date)}, ${clock(totalMs(x))} so far. Everything you did is saved.`, `<button class="btn pri sm" data-act="resume" data-id="${esc(x.id)}">Open it</button>`, 'info'); }
 export function gateCard(S) {
+  if (isLive()) return card('Activity and recovery', '<p class="sm">Log activity you have already done, and review your sleep and recovery. A personal training plan should be agreed with a qualified health professional, especially after feeling dizzy or unwell during exercise.</p><button class="btn pri block" data-act="log" style="margin-top:12px">Log an activity</button>'+stopCard(), { icon: 'body', area: 'body' });
   const t = training(S);
   if (t.paused) return card('Training program paused', `<p class="sm">${esc(t.paused.why)} (${esc(shortDate(t.paused.on))}). Please check with a doctor before you train again, then record the clearance here.</p><div class="row" style="gap:6px;margin-top:10px"><button class="btn pri" data-act="clearance">Record medical clearance</button><button class="btn" data-act="log">Log an activity</button></div>${stopCard()}`, { icon: 'alert', area: 'body' });
   return card('Training program is off', `<p class="sm">The personal training program stays off until you record that a doctor has cleared you for it. Once you have, the program starts at Foundation, on the easiest versions.</p>
@@ -71,11 +72,11 @@ export function watchCard(S, T) {
   return card('Watch entry', `<p class="mute sm" style="margin-top:-6px">From your watch app, once a morning: last night's sleep, yesterday's steps and your resting heart rate.</p><div class="tiles t3" style="margin-top:10px">${tile('Sleep', d.sleep != null ? `${d.sleep} h` : '–', 'last night', { open: 'sleep', icon: 'moon', color: 'var(--mind)' })}${tile('Steps', yd.steps ? fmt(yd.steps) : '–', 'yesterday', { open: 'steps', icon: 'steps', color: 'var(--blue)' })}${tile('Resting HR', d.rhr ?? yd.rhr ?? '–', 'beats a minute', { open: 'rhr', icon: 'heart', color: 'var(--danger)' })}</div><button class="btn block" data-act="watch" style="margin-top:12px">${icon('plus')} Enter today's numbers</button>${ss.week != null ? `<p class="note">Sleep this week: ${ss.week.toFixed(1)} h a night. Before ${esc((S.settings.longLabel || 'long day').toLowerCase())}s: ${ss.beforeLong?.toFixed(1) ?? '–'} h.</p>` : ''}`, { icon: 'moon', area: 'mind' });
 }
 function programView(S, T) {
-  const on = programOn(S);
+  const on = !isLive() && programOn(S);
   return `<div class="banners">${runningBanner(S)}${on ? recoveryAsk(S, T) : ''}</div><div class="grid"><div>${on ? nextCard(S, T) + stageCard(S, T) + templatesCard(S) : gateCard(S)}</div><div>${movementCard(S, T)}${watchCard(S, T)}</div></div>`;
 }
 export function render(S, r) {
-  const T = today(), on = programOn(S), v = VIEWS.some(([k]) => k && k === r.rest[0]) ? r.rest[0] : '';
+  const T = today(), on = !isLive() && programOn(S), v = VIEWS.some(([k]) => k && k === r.rest[0] && (!isLive() || !['calendar','library'].includes(k))) ? r.rest[0] : '';
   const body = v === '' ? programView(S, T) : `<div class="banners">${runningBanner(S)}</div>` + more.views[v](S, T);
   return pageHead('Body', `${on ? STAGES[training(S).stage].name + ' stage' : 'Training program off'} \u00b7 ${niceDate(T)}`) + tabs(v) + body;
 }
@@ -86,7 +87,7 @@ export function bind(root, r) {
 }
 /** Starting checks the program is on, no session is running, and that today keeps the recovery time. */
 function canStart(S, key, o = {}) {
-  if (!programOn(S)) { toast('The training program is off until medical clearance is recorded'); return false; }
+  if (isLive() || !programOn(S)) { toast('The training program is off until medical clearance is recorded'); return false; }
   const x = running(S); if (x) { openRunner(x.id); return false; }
   const f = fits(S, key, today(), { T: today(), strength: o.strength, ignoreDay: true });
   if (!f.ok) { toast(f.why); return false; }
@@ -95,7 +96,7 @@ function canStart(S, key, o = {}) {
 export const actions = {
   start: el => { const S = state(); if (canStart(S, el.dataset.key)) openReadiness(el.dataset.key); },
   resume: el => openRunner(el.dataset.id),
-  clearance: () => openClearance(), log: () => openLog(), watch: () => watchForm(), settings: () => settingsSheet(),
+  clearance: () => isLive() ? toast('Use an activity plan agreed with a qualified health professional.') : openClearance(), log: () => openLog(), watch: () => watchForm(), settings: () => settingsSheet(),
   move: () => moveSheet(),
   'stage-next': () => { const S = state(), c = stageChecks(S, today()); if (!c.ready || !c.next) return; update(st => { const t = training(st); st.training = { ...t, stage: t.stage + 1, stageFrom: today(), seq: 0, moved: null }; }); toast(`Stage ${training(state()).stage + 1}: ${STAGES[training(state()).stage].name}`); },
   'stage-back': () => update(st => { const t = training(st); if (t.stage > 0) st.training = { ...t, stage: t.stage - 1, stageFrom: today(), seq: 0, moved: null }; }),

@@ -75,7 +75,7 @@ export function planStatement(S, rows) {
     let kind = 'new';
     if (known.has(key)) kind = 'imported';
     else if (seen.has(key)) kind = 'twice';
-    else if ([r.date, addDays(r.date, -1), addDays(r.date, 1)].some(x => (byDay.get(x) || []).some(y => y.kind === r.dir && Math.round(y.a) === Math.round(r.a)))) kind = 'maybe';
+    else if ([-2,-1,0,1,2].map(n => addDays(r.date,n)).some(x => (byDay.get(x) || []).some(y => y.kind === r.dir && Math.round(y.a) === Math.round(r.a)))) kind = 'maybe';
     seen.add(key);
     return { ...r, key, c, kind, pick: kind === 'new' && r.dir === 'out' }; });
 }

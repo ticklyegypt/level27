@@ -1,12 +1,13 @@
 // Preview service worker. Its scope is /next/ only, so it never touches the live app at the root,
 // its push reminders or its data. It keeps the preview's own files (fonts included) for offline use.
 // It makes no requests of its own to any other site and stores nothing but copies of these files.
-const CACHE = 'l27v2-preview-9';
+const CACHE = 'l27v2-preview-10';
+const SHELL = ["./index.html", "./live.html", "./manifest.json", "./js/test.js", "./js/main.js", "./js/selftest.js", "./js/backup/crypt.js", "./js/flows/review.js", "./js/flows/breathe.js", "./js/flows/restore.js", "./js/flows/session.js", "./js/flows/paper.js", "./js/flows/taskform.js", "./js/flows/checkin.js", "./js/flows/quickadd.js", "./js/flows/settings.js", "./js/import/bank.js", "./js/import/health.js", "./js/ui/components.js", "./js/ui/sheet.js", "./js/ui/charts.js", "./js/ui/figures.js", "./js/ui/dom.js", "./js/ui/icons.js", "./js/core/account.js", "./js/core/records.js", "./js/core/restore.js", "./js/core/time.js", "./js/core/format.js", "./js/core/reminders.js", "./js/core/store.js", "./js/demo/seed.js", "./js/screens/career-more.js", "./js/screens/system.js", "./js/screens/money.js", "./js/screens/shared.js", "./js/screens/reports.js", "./js/screens/you.js", "./js/screens/body-more.js", "./js/screens/today.js", "./js/screens/plan.js", "./js/screens/body.js", "./js/sync/transport-demo.js", "./js/sync/engine.js", "./js/sync/transport-supabase.js", "./js/calc/prayers.js", "./js/calc/insights.js", "./js/calc/service.js", "./js/calc/daysum.js", "./js/calc/pod.js", "./js/calc/money.js", "./js/calc/legacy-career.js", "./js/calc/suggestions.js", "./js/calc/reports.js", "./js/calc/workouts.js", "./js/calc/career-prep.js", "./js/calc/plan.js", "./js/calc/stats.js", "./js/calc/training.js", "./js/calc/xp.js", "./css/screens.css", "./css/base.css", "./css/tokens.css", "./css/fonts.css", "./css/components.css"];
 const FONTS = ['inter-latin-400-normal', 'inter-latin-500-normal', 'inter-latin-600-normal', 'inter-latin-700-normal',
   'plus-jakarta-sans-latin-600-normal', 'plus-jakarta-sans-latin-700-normal', 'plus-jakarta-sans-latin-800-normal'].map(f => `./fonts/${f}.woff2`);
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', ...FONTS])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', '../config.js', ...SHELL, ...FONTS])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   // Only this preview's own old caches are removed.
@@ -14,8 +15,11 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
+  if (e.request.method==='GET' && u.href==='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js') {
+    e.respondWith(caches.open(CACHE).then(async c=>{const hit=await c.match(e.request);if(hit)return hit;const r=await fetch(e.request);if(r.ok||r.type==='opaque')await c.put(e.request,r.clone());return r;}));return;
+  }
   const scope = new URL(self.registration.scope);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith(scope.pathname)) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || (!u.pathname.startsWith(scope.pathname) && u.href !== new URL('../config.js',scope).href)) return;
   if (u.pathname.includes('/fonts/')) {
     // Fonts never change at the same address: cache first.
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })));
@@ -23,5 +27,9 @@ self.addEventListener('fetch', e => {
   }
   // Everything else: the network first, checked with the server each time (no stale copy from the browser's cache,
   // so a new version never mixes with old files), and the saved copy when offline.
-  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./'))));
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request,{ignoreSearch:true}).then(hit => hit || (e.request.mode === 'navigate' ? (u.pathname.endsWith('/live.html') ? caches.match('./live.html') : caches.match('./')) : Response.error()))));
 });
+
+// Existing reminders can be delivered to installed V2 devices once subscribed.
+self.addEventListener('push',e=>{ let d={};try{d=e.data?.json()||{}}catch{};e.waitUntil(self.registration.showNotification(d.title||'Level 27',{body:d.body||'',icon:'../icon-192.png',tag:d.tag||'l27',data:{url:'./live.html'}})); });
+self.addEventListener('notificationclick',e=>{e.notification.close();const url=new URL('./live.html',self.registration.scope).href;e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{const c=cs.find(c=>c.url.startsWith(url));return c?c.focus():self.clients.openWindow(url);}));});

@@ -1,0 +1,32 @@
+# Phase 7 — You, career preparation and reports
+**Status:** implemented on a review branch, not approved or merged. Based on Phase 6 commit `2401241deb77c0545cebdaefd9f25441c50f6def`. All changes are under `next/`. No production application, database, auth, scheduled jobs or Part B changes. No private CV, certificate, career criteria, financial data or account information is included in the repository.
+
+## Built
+- Existing player profile, XP formulas, five area stats, olive tree, vision board, weekly career step, habits and settings remain. Twenty displayed milestone badges (preserving the eight preview badges; the added badges use recorded milestones, not appearance or maximum-performance targets). Progress is descriptive, not a requirement to train or maintain a streak. Historical V1 hard-performance badge rules are intentionally not recreated.
+- Career exploration: six generic fields; five checkable preparation steps per field; optional six-day schedule plus review day; manual ratings and notes; comparison without algorithmic ranking; explicit selection. A step may be linked to a deterministic Plan task only after the user confirms it; task completion then drives the checklist. Manually checking a prep step does not grant additional XP. Schedule edits do not move existing tasks automatically.
+- Restored original four-track learning path and existing `settings.path` indices. Track changes archive prior ticks, and unknown historical XP is never re-awarded. New path ticks grant 20 Career XP once, reversible on the original day. Existing course references retained as references, not guarantees of price or availability. Set a path step for the current week only when no step already exists.
+- Career criteria, CV/certificate checklist, editable learning items, skills, certificates, portfolio projects and applications with manual statuses, organization/date/notes. No document uploads or automatic applications. Editable milestone timeline supports long-term planning.
+- Weekly report uses Saturday through the selected current Cairo day and the comparable previous week; monthly report compares month-to-date with a clamped comparable prior month. Both show recorded task/check/prayer/activity/career/learning counts, XP, optional wellbeing averages, habit entries and reflections. Monthly receipt reads existing Money calculations; JSON download is local and explicit. Existing learning records without completion dates are not assigned invented dates.
+- Prep and criteria are separately keyed `careerPrep` records and included in normal preview backups/restore. Existing arrays (learning, careerItems, timeline) retain their previous meta-record representation; concurrent edits to those arrays still need cross-device checks. Preview CSP continues to deny network connections.
+
+## Phase 6 approval refinements
+- Statement manual duplicate window changed to +/-2 days, still unticked by default. Exact repeated imports remain blocked. Incoming transactions remain unchecked; extra income, refund and gift may be explicitly classified, and inbound internal transfers are skipped. Users must leave outgoing internal transfers unticked; savings use existing dedicated transfer ledger. CSV values keep cents in storage, existing UI still rounds EGP for display.
+- Buttons now read Pay now and Already paid; existing before/own semantics and stopped-payment history are retained. A newly marked actual payment records its amount, date and time, so a later schedule edit does not change that payment's historical amount and actual cash report adjusts once. Repeating a paid action does not re-award XP. Undo uses the stored award day. Historic payments without timestamps retain the older report behavior; their amounts cannot be reconstructed from the available records.
+- Imported spends never awarded XP; removing one no longer subtracts XP. Forecast remains a projection and does not automatically count incoming statement salary.
+- The existing salary cutoff/carryover and savings rules were checked with Claude's pure scenarios; full live tests remain outstanding.
+
+## Evidence
+- New pure logic and render tests: 24/24 pass (`node --test next/test/app/phase7.test.mjs next/test/app/phase7-render.test.mjs`).
+- Claude's original Phase 6 pure financial calculations and CSV tests: 12/12 pass. Executed the unchanged pure test bodies without the fake IndexedDB boot case (dependency not installed; do not treat this as the entire original test suite).
+- Render tests cover ten You routes with demo data, badge count and escaping of user text. Rendering is not an interaction or viewport test.
+- Syntax and whitespace checks run locally.
+- Browser interaction / responsive regression: **not verified**. Local Chromium wrapper points to a missing executable; Playwright cannot launch. Original store-dependent tests also need the unavailable fake-indexeddb dependency. The old 71/71 browser results belong to Phase 6, not this branch.
+- Added `next/test/app/phase7-browser.py` for a real local Playwright run, and extended `next/test.html` with the eight new routes (28 total). Run with an installed Python Playwright Chromium or set CHROMIUM_PATH; use a local HTTP server/demo only. Browser script starts its own local server. This script is prepared but not validated through an actual launch.
+
+## Pending before approval and release
+1. Review branch diff, run the complete old and new browser tests plus 28-route layout suite at all five widths on a real browser. Check dialogs, keyboard, exports, new navigation, task link, backups, offline reopen and simultaneous edits.
+2. Test real statement format with redacted sample data and concurrent Money/career edits on two devices. Ensure no private data is committed.
+3. The original 5 launch blockers and Phase 10 checks remain open, including Part B, real sync, device linking, migration/rollback and age-appropriate safeguards. No age-inappropriate training plan is added; the existing adult-guidance limitation remains a launch check.
+4. The six-day career plan is optional and adaptable. No personal criteria are preloaded. The five-year plan is an editable timeline and notes, not an automatic forecast, salary guarantee or bespoke career recommendation.
+5. Full report sharing and automatic learning integrations are deferred to later versions. No new subscriptions.
+6. Do not merge or deploy until approved. Phase 8 is not started.

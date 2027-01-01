@@ -11,7 +11,6 @@ import { levelOf, totalXP, AREAS } from '../calc/xp.js';
 import { service } from '../calc/service.js';
 import { monthMoney, moneyLeft } from '../calc/money.js';
 import { prayerTimes, PRAYERS } from '../calc/prayers.js';
-import { podByDay, podReadings } from '../calc/pod.js';
 import { insights } from '../calc/insights.js';
 import { buildSuggestions } from '../calc/suggestions.js';
 import { priorities, waited } from '../calc/plan.js';
@@ -110,10 +109,7 @@ function prayersCard(S, T) {
 
 function waterCard(S, T) { const d = day(T), g = S.settings.waterGoal || 8; return card('Water', `<div class="drops">${Array.from({ length: g }, (_, i) => `<button data-act="water" data-n="${i + 1}" aria-pressed="${(d.water || 0) > i}" aria-label="${i + 1} glass${i ? 'es' : ''}"></button>`).join('')}</div>`, { tap: 'water', icon: 'drop', sub: `${d.water || 0} of ${g}` }); }
 
-function podCard(S, T) {
-  const by = podByDay(S.days), r = podReadings(S.days), prev = r.filter(x => x.date < T).at(-1), d = day(T), w = lastN(7, T).map(x => by[x] ?? null), have = w.filter(v => v != null), avg7 = have.length ? Math.round(have.reduce((a, b) => a + b, 0) / have.length) : null;
-  return card('Pod log', `<p class="mute sm" style="margin-top:-6px">Type the number your pod shows, once a day. ${prev ? `Last reading ${fmt(prev.pod)} on ${esc(shortDate(prev.date))}.` : 'The first reading starts the count.'}</p><form class="row nowrap" data-form="pod" style="margin-top:10px"><label class="sr" for="podv">Number on the pod</label><input class="input" id="podv" name="v" inputmode="numeric" placeholder="${prev ? fmt(prev.pod) : 'Number on the pod'}" value="${d.pod ?? ''}"><button class="btn pri">Save</button></form>${have.length ? `<div style="margin-top:12px">${bars(w, lastN(7, T).map(x => DOW3[dow(x)]), { h: 90, label: 'Puffs a day, last 7 days', color: 'var(--sky)' })}</div><p class="sm" style="margin-top:6px">${avg7 != null ? `About ${fmt(avg7)} puffs a day over the days you logged this week.` : ''}</p>` : ''}`, { tap: 'pod', icon: 'pod', sub: by[T] != null ? `${fmt(by[T])} today` : '' });
-}
+
 
 function banners(S, T) {
   const d = day(T), m = minsNow(), yd = day(addDays(T, -1)); let h = '';
@@ -130,12 +126,11 @@ export function render(S) {
   return `${b ? `<div class="banners" style="margin-top:16px">${b}</div>` : ''}<div class="grid" style="margin-top:16px">${heroCard(S, T)}<div>${summaryCard(S, T)}${countdownCard(S, T)}</div></div>
   <div class="grid"><div>${prioritiesCard(S, T)}</div><div>${insightsCard(S, T)}</div></div>
   ${tilesRow(S, T)}
-  <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div><div class="span">${podCard(S, T)}</div></div>
+  <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div></div>
   <div class="row no-print" style="margin:16px 0 8px"><button class="btn" data-act="paper">${icon('print')} Print today's paper</button><button class="btn ghost" data-act="breathe">${icon('wind')} Breathe for 2 minutes</button>${!day(T).checked ? '<button class="btn ghost" data-act="checkin">' + icon('moon') + ' Do my check-in</button>' : ''}${dow(T) === 5 && !day(T).review ? '<button class="btn ghost" data-act="review">' + icon('calendar') + ' Friday check-in</button>' : ''}</div>`;
 }
 
 export function bind(root) {
-  root.querySelector('[data-form=pod]')?.addEventListener('submit', e => { e.preventDefault(); const v = e.target.v.value.trim(); if (v === '' || !(+v >= 0)) { toast('Type the number shown on your pod.'); return; } putDay(today(), d => { d.pod = Math.round(+v); }); toast('Saved'); });
 }
 
 export const actions = {
@@ -187,6 +182,4 @@ export const open = {
   watch: () => { location.hash = '#/body/watch'; }, sleep: () => { location.hash = '#/body/sleep'; },
   prayers: () => { const S = state(), d30 = lastN(30), cnt = PRAYERS.map(k => d30.filter(x => (S.days[x]?.prayers || []).includes(k)).length), all5 = d30.filter(x => (S.days[x]?.prayers || []).length >= 5).length, d7 = lastN(7);
     openSheet({ title: 'Prayers', wide: true, body: `<div class="stats s3">${stat('All five', all5, 'days in the last 30')}${stat('Marked', cnt.reduce((a, b) => a + b, 0), 'prayers, last 30 days')}${stat('Today', `${(day(today()).prayers || []).length} of 5`)}</div><h3 style="margin:20px 0 8px">Last 7 days</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th></th>${PRAYERS.map(k => `<th class="xs mute" style="padding:6px">${k.slice(0, 3)}</th>`).join('')}</tr>${d7.map(x => `<tr><td class="xs" style="padding:6px 4px;white-space:nowrap">${DOW3[dow(x)]} ${esc(shortDate(x))}</td>${PRAYERS.map(k => `<td style="text-align:center">${(S.days[x]?.prayers || []).includes(k) ? '<span style="color:var(--faith)" aria-label="prayed">●</span>' : '<span class="mute" aria-label="not marked">·</span>'}</td>`).join('')}</tr>`).join('')}</table></div><h3 style="margin:20px 0 8px">Each prayer, last 30 days</h3>${bars(cnt, PRAYERS, { h: 110, color: 'var(--faith)', label: 'Days each prayer was marked, last 30 days' })}` }); },
-  pod: () => { const S = state(), by = podByDay(S.days), r = podReadings(S.days), d30 = lastN(30), v = d30.map(x => by[x] ?? null), have = v.filter(x => x != null);
-    openSheet({ title: 'Pod log', wide: true, body: `<div class="stats s3">${stat('Today', by[today()] != null ? fmt(by[today()]) : '–', 'puffs')}${stat('A day', have.length ? fmt(have.reduce((a, b) => a + b, 0) / have.length) : '–', `over ${plural(have.length, 'logged day')}`)}${stat('Pod shows', r.length ? fmt(r.at(-1).pod) : '–', 'last reading')}</div><h3 style="margin:20px 0 8px">Puffs a day, last 30 days</h3>${have.length ? bars(v, d30.map(shortDate), { label: 'Puffs a day, last 30 days', color: 'var(--sky)' }) : '<p class="mute sm">Log two readings to see puffs a day.</p>'}<h3 style="margin:20px 0 8px">Readings</h3>${r.slice(-10).reverse().map(x => kv(niceDate(x.date), `${fmt(x.pod)}${by[x.date] != null ? ` <span class="mute xs">(${fmt(by[x.date])})</span>` : ''}`)).join('') || '<p class="mute sm">No readings yet.</p>'}<p class="note">This log only counts. It gives no points or badges.</p>` }); },
 };
