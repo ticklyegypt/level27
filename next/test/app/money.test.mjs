@@ -65,6 +65,8 @@ await test('Spending analytics add up to the month total and compare with earlie
   const s = M.spendingStats(S, '2027-01', '2027-01-10');
   eq(Math.round(s.cats.reduce((a, c) => a + c.v, 0)), 500, 'categories add up'); eq(s.cats.find(c => c.k === 'food').usual, 900); eq(s.weeks.reduce((a, w) => a + w.v, 0), 500, 'weeks add up');
   eq(s.weeks.map(w => w.from), ['2027-01-02', '2027-01-09'], 'weeks start on Saturday'); eq(s.biggest[0].a, 400);
+  const j = M.spendingStats(S0({ months: { '2027-01': { start: 1 } }, days: { '2027-01-01': day('2027-01-01', { spends: [{ id: 'e', a: 50 }] }) } }), '2027-01', '2027-01-01');
+  eq(j.weeks.map(w => w.from), ['2027-01-01'], 'a week that began last month is shown from the 1st');
 });
 await test('Cash flow: ends where the month-end forecast ends, and unsettled payments come off on their due day', () => {
   const S = S0({ settings: { debts: [{ id: 'p', name: 'Phone', monthly: 1000, dueDay: 20, start: '2026-01' }] }, months: { '2027-01': { start: 9000 } }, days: { '2027-01-10': day('2027-01-10', { spends: [{ id: 's', a: 1000 }] }) } });

@@ -2,6 +2,32 @@
 
 The V2 preview lives only in /next. The live app at the root is not changed by any entry here.
 
+## Phase 6: Money management (Jan 1, 2027, preview only)
+
+### Phase 5 approval recorded
+- All five Phase 5 settings accepted. Custom workout templates respect progression, recovery and medical limits.
+- Six mandatory Phase 10 checks and four future-version items added to LAUNCH-BLOCKERS.md.
+
+### Money
+- Other money in (gift, refund, side work) on its own day; it counts toward Money left after a report.
+- Each spend can be edited without being counted twice.
+- Payment plans can be added, changed and stopped. History stays; nothing is deleted.
+- "Already settled" marks a payment that was paid before the month's money was set, so it is not taken off twice.
+- Where it goes: categories this month against their usual whole-month cost, weeks, weekdays and biggest spends.
+- Day by day to the 1st: money left each day, payments on their due day, the lowest point.
+- Bank statement import (CSV): rows checked first, duplicates and hand-typed matches unticked, money in unticked, one Undo for the whole import, no XP.
+- Existing rules kept: January payments not deducted, leftover carries over, paid only when tapped, Money left from the report, savings as transfers, same-day spending after a report counts.
+
+### Fixed during the check
+- The first week of a month no longer shows the previous month's date.
+
+### Database changes
+- None. Part B was not run. The live app was not changed.
+
+### Tests
+- Browser interaction tests: 71 of 71. Layout check: all 20 screens at 5 widths. Node tests: money 14, training 31, screens 22, store 9, all pass.
+- Full report: docs/phase6-report.md.
+
 ## Phase 5 final refinements (Jan 1, 2027, preview only)
 
 ### Body module

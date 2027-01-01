@@ -12,4 +12,20 @@ Also required for restore: preview and pick single damaged records, never overwr
 
 Deferred: automatic Google Drive backup, while independent encrypted backups stay available.
 
-Status on Jan 1, 2027 (after the Phase 5 final refinements): all five open. Phase 5 made no database change. Body workouts and templates sync as ordinary V2 records, so blocker 1 now also covers syncing workouts between two real phones.
+Status on Jan 1, 2027 (after Phase 6): all five open. Phases 5 and 6 made no database change. Workouts, templates and money records sync as ordinary V2 records, so blocker 1 also covers syncing them between two real phones.
+
+## Mandatory Phase 10 checks (set on Jan 1, 2027, with the Phase 5 approval)
+
+1. Real-phone screen lock and workout timer recovery.
+2. Restoring an interrupted workout.
+3. The same workout edited on two devices at once.
+4. Offline workout sync.
+5. No duplicate XP.
+6. Medical safeguards and age-appropriate guidance.
+
+## Future versions, not in V2
+
+- Mi Fitness imports.
+- Health Connect.
+- Direct wearable sync.
+- AI coaching.

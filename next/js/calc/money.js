@@ -105,7 +105,7 @@ export function spendingStats(S, mk, T) {
   const mm = monthMoney(S, mk), before = [1, 2, 3].map(i => { let k = mk; for (let j = 0; j < i; j++) k = prevMonth(k); return k; }).map(k => ({ k, sp: spendsIn(S.days, k) })).filter(x => x.sp.length);
   const cats = CATS.map(([k, l, c]) => { const v = sum(mm.spends.filter(x => (x.c || 'other') === k).map(x => x.a)), usual = before.length ? sum(before.map(b => sum(b.sp.filter(x => (x.c || 'other') === k).map(x => x.a)))) / before.length : null; return { k, label: l, color: c, v, usual }; }).filter(x => x.v > 0 || x.usual);
   const upto = T && monthKey(T) === mk ? +T.slice(8) : daysInMonth(mk);
-  const weeks = []; for (const x of mm.spends) { const w = wk(x.date), e = weeks.find(y => y.from === w) || (weeks.push({ from: w, v: 0, n: 0 }), weeks[weeks.length - 1]); e.v += x.a; e.n++; } weeks.sort((a, b) => a.from.localeCompare(b.from));
+  const weeks = []; for (const x of mm.spends) { const w0 = wk(x.date), w = w0 < mk + '-01' ? mk + '-01' : w0, e = weeks.find(y => y.from === w) || (weeks.push({ from: w, v: 0, n: 0 }), weeks[weeks.length - 1]); e.v += x.a; e.n++; } weeks.sort((a, b) => a.from.localeCompare(b.from));
   const all = [...before.flatMap(b => b.sp), ...mm.spends], days = new Map(); for (const x of all) days.set(x.date, (days.get(x.date) || 0) + x.a);
   const byDow = [6, 0, 1, 2, 3, 4, 5].map(d => { const ds = [...days.entries()].filter(([x]) => new Date(Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8))).getUTCDay() === d).map(([, v]) => v); return { d, avg: ds.length ? sum(ds) / ds.length : 0, n: ds.length }; });
   const biggest = [...mm.spends].sort((a, b) => b.a - a.a).slice(0, 3);
