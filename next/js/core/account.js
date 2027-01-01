@@ -15,7 +15,7 @@ function shell(html) {
   document.getElementById('main').innerHTML = '<section class="card" style="max-width:480px;margin:48px auto">'+html+'</section>';
 }
 function login(message='', email='') {
-  shell('<h1>Sign in to Level 27</h1><p class="mute sm">Use the email from your existing account. If the password has changed, request a secure email sign-in instead.</p><form id="account-form" class="col" style="margin-top:16px"><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="username" required value="'+esc(email)+'"></label><label class="field"><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label><button class="btn pri block">Sign in</button><button type="button" id="email-login" class="btn block">Email me a sign-in link</button><p class="sm err" role="alert">'+esc(message)+'</p></form><a class="btn ghost block" href="../">Open original Level 27</a><a class="btn ghost block" href="./#demo">Open isolated demo</a>');
+  shell('<h1>Sign in to Level 27</h1><p class="mute sm">Use the email from your existing account. If the password has changed, request a secure email sign-in instead.</p><form id="account-form" class="col" style="margin-top:16px"><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="username" required value="'+esc(email)+'"></label><label class="field"><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label><button class="btn pri block">Sign in</button><button type="button" id="email-login" class="btn block">Email me a sign-in link</button><p class="sm err" role="alert">'+esc(message)+'</p></form><a class="btn ghost block" href="./#demo">Open isolated demo</a>');
   const f=document.getElementById('account-form');
   f.onsubmit = async e => {
     e.preventDefault(); const address=f.elements.email.value.trim(); const buttons=[...f.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
@@ -66,7 +66,7 @@ async function start(session) {
 }
 export async function connectAccount() {
   if(!window.supabase || !window.L27_CONFIG) throw new Error('The account client could not load. Reconnect to the internet and try again.');
-  const {url,key}=window.L27_CONFIG; sb=window.supabase.createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+  const {url,key}=window.L27_CONFIG; sb=window.supabase.createClient(url,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   const {data,error}=await sb.auth.getSession(); if(error) throw error;
   if(data.session) await start(data.session); else login();
 }
