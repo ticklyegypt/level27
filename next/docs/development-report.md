@@ -31,6 +31,7 @@ network call blocked, no search indexing. The build refuses to run if any file m
 | V2 | 28 of 28 screens | 70 of 70 |
 | V3 | 29 of 29 screens | 74 of 74 |
 | V4 | 30 of 30 screens | 77 of 77 |
+| V5 (Jan 2, 1:25 AM) | 31 of 31 screens | 82 of 82 |
 
 Found and fixed during these runs:
 - **Today showed "Long day" twice** on long days (the day type already says it). Fixed on V2, so it reaches the live app with the V2 merge.
@@ -95,7 +96,7 @@ Built on its own branch, on sample data only. Nothing here sends, pays or contac
 | Device linking on the stand-in database | all pass | 7 of 7 |
 | Calendar connections table rules on the stand-in | all pass | 5 of 5 checks |
 | Headless screen runner (jsdom, V5) | all screen tests | 62 of 82; the 20 misses are page reloads and layout that jsdom can't do |
-| Layout and interaction tests in a real browser | all pass | V2 70/70, V3 74/74, V4 77/77; every screen passes at 5 widths |
+| Layout and interaction tests in a real browser | all pass | V2 70/70, V3 74/74, V4 77/77, V5 82/82; every screen passes at 5 widths |
 
 ## Your checklist
 Each step is free. None is needed for the live app to keep working. I've done everything up to these points.
