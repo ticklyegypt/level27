@@ -118,3 +118,27 @@ export function createAssistant({ getState, today, provider = localRules, settin
   return { ask, clearCache: () => cache.clear(), get provider() { return provider; }, setProvider: p => { provider = p; cache.clear(); } };
 }
 export function memoryStore() { const m = new Map(); return { get: k => m.get(k), set: (k, v) => m.set(k, v) }; }
+
+/**
+ * A live check of your AI service, run from the Ask screen with your key. It asks a few sample questions one at a
+ * time (speed and Neurons from the service's own headers), tries once with no key (must be refused), sends a short
+ * burst to see the per-minute limit work, and reads today's totals. Uses sample data only. About 15 calls.
+ */
+export async function liveCheck({ url, key, fetchImpl = globalThis.fetch, samples, burst = 12 }) {
+  const u = new URL(url), post = (body, k = key) => fetchImpl(u.href, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k ? { 'x-l27-key': k } : {}) }, body: JSON.stringify(body) });
+  const body = s => ({ system: SYSTEM, question: s.question, draft: s.draft, evidence: s.evidence });
+  const out = { noKey: null, wrongKey: null, calls: [], burst: null, usage: null };
+  out.noKey = (await post(body(samples[0]), '')).status;
+  out.wrongKey = (await post(body(samples[0]), 'x'.repeat(32))).status;
+  for (const s of samples) {
+    const t0 = performance.now(), r = await post(body(s)); let ok = false, reply = null;
+    try { reply = await r.json(); ok = r.ok && typeof reply.answer === 'string'; } catch { /* not JSON */ }
+    out.calls.push({ status: r.status, ok, ms: Math.round(performance.now() - t0), aiMs: +r.headers.get('x-l27-ms') || null, neurons: +r.headers.get('x-l27-neurons') || null });
+  }
+  const rs = await Promise.all(Array.from({ length: burst }, () => post(body(samples[0])).then(r => r.status)));
+  out.burst = { sent: burst, ok: rs.filter(s => s === 200).length, limited: rs.filter(s => s === 429).length, other: rs.filter(s => s !== 200 && s !== 429).length };
+  try { const r = await fetchImpl(new URL('/usage', u).href, { headers: { 'x-l27-key': key } }); out.usage = r.ok ? await r.json() : { status: r.status }; } catch { out.usage = null; }
+  const good = out.calls.filter(c => c.ok);
+  out.summary = { authOk: out.noKey === 401 && out.wrongKey === 401, answered: good.length, avgMs: good.length ? Math.round(good.reduce((a, c) => a + c.ms, 0) / good.length) : null, avgNeurons: good.length ? Math.round(good.reduce((a, c) => a + (c.neurons || 0), 0) / good.length) : null, limitWorks: out.burst.limited > 0 || out.burst.ok + out.calls.length <= 10 };
+  return out;
+}
