@@ -46,14 +46,16 @@ export function forecast(S, T) {
   const mk = monthKey(T), mm = monthMoney(S, mk);
   const past = [1, 2, 3].map(i => { let k = mk; for (let j = 0; j < i; j++) k = prevMonth(k); return monthMoney(S, k); }).filter(m => m.total > 0);
   const dom = +T.slice(8), perDaySoFar = mm.spent / Math.max(1, dom);
-  const perDay = avg([perDaySoFar, ...past.map(m => m.spent / daysInMonth(m.mk))]) ?? perDaySoFar;
+  const pastPerDay = past.map(m => m.spent / daysInMonth(m.mk));
+  // In the first week one big purchase would skew the pace, so use past months only until day 7.
+  const perDay = (dom >= 7 || !past.length) ? (avg([perDaySoFar, ...pastPerDay]) ?? perDaySoFar) : avg(pastPerDay);
   const usualIncome = avg(past.map(m => m.income)) ?? mm.income;
   const { daysLeft } = dailyAllowance(mm, T);
   const endThis = moneyLeft(mm).value - mm.owed - perDay * daysLeft;
   const debts = S.settings?.debts || [];
   const steps = []; let carry = Math.max(0, endThis), k = mk;
   for (let i = 1; i <= 3; i++) { k = nextMonth(k); const pay = sum(debtsDue(debts, k).map(monthly)); const end = carry + usualIncome - pay - perDay * daysInMonth(k); steps.push({ mk: k, income: usualIncome, payments: pay, spend: perDay * daysInMonth(k), end }); carry = Math.max(0, end); }
-  return { perDay, usualIncome, endThis, next: steps[0], threeAhead: steps[2], steps, basis: past.length };
+  return { perDay, usualIncome, endThis, daysLeft, next: steps[0], threeAhead: steps[2], steps, basis: past.length };
 }
 
 export function debtStatus(S, d, mk) {

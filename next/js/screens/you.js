@@ -22,7 +22,7 @@ export function badges(S, T) {
 }
 function playerCard(S, T) {
   const t = totals(S.days), L = levelOf(totalXP(S.days));
-  return `<section class="card player"><div class="row nowrap">${ring(L.p, 96, { w: 8, label: `Level ${L.l}`, center: `<span class="xs mute">LVL</span><br><b class="num" style="font-size:28px">${L.l}</b>` })}<div class="grow"><h2>${esc(S.settings.name)}</h2><p class="mute sm">${fmt(totalXP(S.days))} XP · ${fmt(L.toNext)} to level ${L.l + 1}</p><p class="sm" style="margin-top:6px">Overall <b class="num">${overall(S.days)}</b></p></div></div><div class="areas">${AREA_KEYS.map(k => `<div class="area"><div class="row between sm"><span><span class="dot" style="background:var(--${k})"></span> ${AREAS[k]}</span><b class="num">${statOf(t[k])}</b></div>${bar((statOf(t[k]) - 45) / 54, `var(--${k})`, 'thin')}<span class="xs mute">${fmt(t[k])} XP</span></div>`).join('')}</div><button class="btn text sm" data-act="xp-rules">How XP works</button></section>`;
+  return `<section class="card player"><div class="row nowrap">${ring(L.p, 96, { w: 8, label: `Level ${L.l}`, center: `<span class="xs mute">LVL</span><br><b class="num" style="font-size:28px">${L.l}</b>` })}<div class="grow"><h2>${esc(S.settings.name)}</h2><p class="mute sm">${fmt(totalXP(S.days))} XP · ${fmt(L.toNext)} to level ${L.l + 1}</p><p class="sm" style="margin-top:6px">Overall <b class="num">${overall(S.days)}</b></p></div></div><div class="areas">${AREA_KEYS.map(k => `<div class="area"><div class="row between nowrap sm"><span><span class="dot" style="background:var(--${k})"></span> ${AREAS[k]}</span><b class="num">${statOf(t[k])}</b></div>${bar((statOf(t[k]) - 45) / 54, `var(--${k})`, 'thin')}<span class="xs mute">${fmt(t[k])} XP</span></div>`).join('')}</div><button class="btn text sm" data-act="xp-rules">How XP works</button></section>`;
 }
 function treeCard(S) {
   const n = keptWeeks(S.days).length, stage = treeStage(n), leaves = Math.min(52, n);
@@ -49,7 +49,7 @@ function settingsCard(S) {
 }
 export function render(S, r) {
   const T = today();
-  if (r.rest[0] === 'career') return pageHead('Career path', 'Skills, learning and applications', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>') + `<div class="grid"><div>${careerCard(S, T, true)}</div></div>`;
+  if (r.rest[0] === 'career') return pageHead('Career path', 'Skills, learning and applications', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>') + `<div style="max-width:820px">${careerCard(S, T, true)}</div>`;
   return pageHead('You', 'Your level, your tree and your plans') + `<div class="grid"><div>${playerCard(S, T)}${treeCard(S)}</div><div>${badgesCard(S, T)}${habitsCard(S, T)}</div><div>${visionCard(S, T)}${careerCard(S, T, false)}</div><div>${timelineCard(S, T)}${settingsCard(S)}</div></div>`;
 }
 export function visionForm(id) {

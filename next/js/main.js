@@ -1,5 +1,5 @@
 // App shell: header, navigation, router and one shared click handler for every screen.
-import { state, onChange, sync, view, setNet, clearConflict } from './core/store.js';
+import { state, onChange, sync, view, setNet, clearConflict, checkBackup, exportDemo } from './core/store.js';
 import { $, esc } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { openSheet, closeSheet, sheetOpen, toast } from './ui/sheet.js';
@@ -60,3 +60,5 @@ addEventListener('hashchange', () => { closeSheet(true); render(); });
 onChange(render);
 $('#fab').innerHTML = icon('plus'); $('#fab').onclick = () => quickAdd();
 render();
+// Read-only hooks for the layout test page (same preview, demo data only).
+window.L27_TEST = { sync, setNet, checkBackup, exportDemo };
