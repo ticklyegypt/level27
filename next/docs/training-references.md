@@ -36,3 +36,11 @@ The Body module's training plan in the V2 preview is built on the guidance below
 - Stages move on only when the user presses the button after the checks pass: sessions done, regular weeks, good technique, good recovery, and the top of the range twice. Stage length is never set by a date.
 - Pain or poor technique suggests an easier version. The app never asks for more effort through discomfort.
 - No body measurements, photos or appearance ratings.
+
+## Age-related limits
+
+- The guidance is for adults aged 18 to 64. The app doesn't know his exact age, so it assumes that range.
+- Under 18, the WHO advice is different (more daily activity, supervised strength work) and the program should not be used as it is.
+- From 65, balance work and a doctor's advice on intensity matter more; the program would need changes.
+- Food and energy notes give no diet advice for any age. A doctor or registered dietitian should give that.
+

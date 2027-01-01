@@ -98,7 +98,7 @@ export function openRunner(id) {
     if (asking === 'unwell') h += unwellView();
     h += x.mode === 'manual' ? manualView(x, t) : c.phase === 'finish' ? finishView(x) : guidedView(x, c, t);
     h += `<button class="btn text sm" data-s="unwell" style="margin-top:12px;color:var(--danger)">${icon('alert')} I feel unwell</button>`;
-    box.innerHTML = h; bind(x);
+    box.innerHTML = h; bind(x); tick();
   }
   function guidedView(x, c, t) {
     const e = x.ex[c.i], ex = EX[e.id], n = (e.sets || []).length, lad = SLOTS[e.slot].ladder, easier = lad.slice(0, lad.indexOf(e.id)).reverse();

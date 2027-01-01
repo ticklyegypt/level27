@@ -2,6 +2,34 @@
 
 The V2 preview lives only in /next. The live app at the root is not changed by any entry here.
 
+## Phase 5 final refinements (Jan 1, 2027, preview only)
+
+### Body module
+- Walking, mobility and logged activity have their own card and never change the strength stage.
+- Calendar: week and month views, done, partly done, planned, easy, moved and unavailable days, a preview before moving, undo for the last 10 changes.
+- Exercise library: 30 exercises with search, drawings, technique, muscles, equipment, easier and harder versions, mistakes and safety.
+- Recovery center: sleep, resting heart rate, check-ins, recent training, demanding days, and the reasons behind each piece of advice.
+- Food and energy journal: meals, water, energy three times a day, a note. No calories, no targets, no XP.
+- Progress: records, consistency by week and month, a monthly report, export as CSV or JSON.
+- Reusable templates within the stage limits.
+- Last time's result shows during each exercise, as a guide and not a target.
+- One session a day and one running at a time. Saving a session twice is blocked.
+- Safe choices earn XP: resting when the check says so, or stopping when unwell (10, once a day). A steady week earns 20 once a week. XP never goes down for rest.
+- A warning sign before a session pauses the program until clearance is recorded again.
+- Watch data from a spreadsheet file, checked before saving; days already entered are kept.
+
+### Fixed during the final check
+- The Recovery card no longer says "look fine from what you entered" when nothing was entered.
+- The weekly consistency chart includes first-version workouts.
+- Workout timers show the right time straight after each step.
+
+### Database changes
+- None. Part B was not run. The live app was not changed.
+
+### Tests
+- Browser interaction tests: 65 of 65. Layout check: all 20 screens at 5 widths. Node tests: training 31, screens 22, store 9, all pass.
+- Full report: docs/phase5-report.md.
+
 ## Phase 5: Body, an adaptive training program (Jan 1, 2027, preview only)
 
 ### Phase 4 decisions applied

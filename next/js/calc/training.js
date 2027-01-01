@@ -239,7 +239,8 @@ export function personalBests(S) {
 export function weekCounts(S, T, n = 8) {
   const start = addDays(T, -((dow(T) + 1) % 7)), weeks = Array.from({ length: n }, (_, i) => addDays(start, -7 * (n - 1 - i)));
   return weeks.map(from => { const to = addDays(from, 6), inW = doneSessions(S).filter(x => x.date >= from && x.date <= to);
-    return { from, strength: inW.filter(isStrength).length, easy: inW.filter(x => x.key === 'C').length, logged: sessionList(S).filter(x => x.key === 'log' && x.date >= from && x.date <= to).length }; });
+    return { from, strength: inW.filter(isStrength).length, easy: inW.filter(x => x.key === 'C').length, logged: sessionList(S).filter(x => x.key === 'log' && x.date >= from && x.date <= to).length,
+      v1: Object.values(S.days || {}).filter(d => d.workout?.done && d.date >= from && d.date <= to).length }; });
 }
 /** Walking, mobility and logged activity, kept apart from strength progression. */
 export function movementSummary(S, T, days = 28) {
