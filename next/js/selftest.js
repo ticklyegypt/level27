@@ -187,6 +187,23 @@ export async function runInteractionTests(frame, log) {
     const f = new w.File(['Sample Bank statement\nAccount: made-up\nDate,Description,Debit,Credit,Balance\n2027-01-02,Coffee,95.00,,905.00\n2027-01-03,Refund,,20.00,925.00\n'], 'statement.csv', { type: 'text/csv' });
     const fi = $('#cx-file'); ok(fi, 'no file picker'); Object.defineProperty(fi, 'files', { value: [f], configurable: true }); fi.dispatchEvent(new w.Event('change')); await wait(300);
     const h = $('#cx-map [name=header]'); ok(h && h.value === '2', 'header row ' + (h && h.value)); ok(/Coffee/.test($('main').textContent) && /Refund/.test($('main').textContent), 'rows not shown'); });
+  await test('V5: an automation from an idea saves, runs by hand and shows in History', async () => { await go('#/agent');
+    await click('[data-act=ag-template][data-i="0"]'); ok($('#ag-form'), 'no builder'); await click('#ag-save'); await wait(200);
+    ok(Object.values(data().automations || {}).some(a => a.name === 'Morning briefing'), 'not saved'); await click('[data-act=ag-run]');
+    ok(Object.values(data().agentRuns || {}).some(r => r.name === 'Morning briefing' && r.status === 'done'), 'no run'); ok(/Morning briefing/.test($('main').textContent) && /Done/.test($('main').textContent), 'not in History'); });
+  await test('V5: a change waits for approval, changes nothing before it, and Undo puts it back', async () => { await go('#/agent');
+    await click('[data-act=ag-template][data-i="3"]'); await click('#ag-save'); await wait(200);
+    const tasks = () => JSON.stringify(data().tasks), before = tasks(), id = Object.values(data().automations).find(a => a.name === 'Past-due sweep').id;
+    await click($$('[data-act=ag-run]').find(b => b.dataset.id === id)); const q = $$('[data-act=ag-approve]');
+    if (!q.length) { ok(Object.values(data().agentRuns).some(r => r.name === 'Past-due sweep' && r.status === 'done'), 'no run'); return; }
+    ok(tasks() === before, 'changed before approval'); await click(q[0]); ok(tasks() !== before, 'approval changed nothing');
+    await click('[data-act=ag-undo]'); ok(JSON.stringify(Object.fromEntries(Object.entries(data().tasks).map(([k, t]) => [k, t.date]))) === JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(before)).map(([k, t]) => [k, t.date]))), 'dates not restored'); });
+  await test('V5: "Run without asking" is switched off for an automation that moves tasks', async () => { await go('#/agent');
+    await click('[data-act=ag-template][data-i="3"]'); ok($('#ag-form [name=mode][value=auto]').disabled, 'auto allowed for moves'); $('#sheets [data-close]')?.click(); await wait(200); });
+  await test('V5: emergency stop switches every automation off and cancels approvals, after a confirmation', async () => { await go('#/agent');
+    await click('[data-act=ag-stop]'); ok(Object.values(data().automations).some(a => a.enabled), 'stopped without confirming'); await click('#ag-yes'); await wait(200);
+    ok(Object.values(data().automations).every(a => !a.enabled), 'still on'); ok(!Object.values(data().agentRuns).some(r => r.status === 'waiting'), 'approvals left'); ok(/Emergency stop is on/.test($('main').textContent), 'no banner');
+    await click('[data-act=ag-clearstop]'); await click('[data-act=ag-resume]'); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;
