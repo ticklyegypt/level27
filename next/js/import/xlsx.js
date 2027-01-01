@@ -2,9 +2,12 @@
 // An .xlsx file is a zip of XML files; this reads the zip with the browser's own decompression, then the sheet's
 // cells, shared text and date formats. Old .xls files (before 2007) and password-protected files aren't read.
 const td = new TextDecoder();
-async function inflateRaw(bytes) {
-  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(s).arrayBuffer());
+export const MAX_UNZIPPED = 40e6; // a real statement sheet is far smaller; this stops a file built to expand without end
+async function inflateRaw(bytes, max = MAX_UNZIPPED) {
+  const r = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length;
+    if (n > max) { await r.cancel(); throw new Error('This Excel file is too large to read here. Export a shorter period.'); } parts.push(value); }
+  const out = new Uint8Array(n); let o = 0; for (const v of parts) { out.set(v, o); o += v.length; } return out;
 }
 /** The files inside a zip, as {name: Uint8Array}. Only what's needed here: stored and deflated entries. */
 export async function unzip(buf, want = () => true) {

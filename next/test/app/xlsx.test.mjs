@@ -16,3 +16,8 @@ test('a file that isn\u2019t a zip is refused with a plain message', async () =>
 test('a password-protected entry is refused, not guessed', async () => { const b = Buffer.from(buf); const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let p = -1; for (let i = b.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { p = dv.getUint32(i + 16, true); break; } dv.setUint16(p + 8, 1, true);
   await assert.rejects(unzip(b, n => n === b.subarray(p + 46, p + 46 + dv.getUint16(p + 28, true)).toString()), /password-protected/); });
+test('a small file that would expand past 40 MB is refused, not read into memory', async () => {
+  const { readXlsx } = await import('../../js/import/xlsx.js');
+  const buf = (await import('node:fs')).readFileSync(new URL('../fixtures/expands.xlsx', import.meta.url));
+  assert.ok(buf.length < 200e3); await assert.rejects(readXlsx(buf), /too large/);
+});
