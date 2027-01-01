@@ -79,6 +79,6 @@ begin
         v_err is null and r_night = 1 and bk_after - bk_before between 1 and 2),
     (12, 'history tidy test run', coalesce(v_err, r_tidy || ' accounts tidied, nothing old enough yet'), v_err is null and r_tidy = 0),
     (13, 'records untouched by both jobs', case when docs_sha_before = docs_sha_after then 'unchanged' else 'CHANGED' end, docs_sha_before = docs_sha_after),
-    (14, 'server backup encrypted', 'no: stored in your database, readable only by you and never changeable; the encrypted Google Drive copy is not built yet', null);
+    (14, 'server backup encrypted', 'no: stored in your database, only your account can read it and the app can never change it; the encrypted Google Drive copy is not built yet', null);
 end $body$;
 select item, value, ok from l27_v order by n;
