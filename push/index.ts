@@ -71,16 +71,31 @@ function cairoNow(d) {
 }
 // What is due for one person right now. WINDOW minutes of slack covers a late or missed run.
 const WINDOW = 15;
+const toMin = (hhmm, dflt) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '')); return m ? +m[1] * 60 + +m[2] : dflt; };
+// V1 stored each reminder as true/false; V2 stores {on, at, day, before}. Both are read here, so neither app's
+// settings are misread: a V2 reminder turned off stays off, and its chosen time is used.
+function remOn(st, k, dflt = true) { const r = (st.reminders || {})[k]; if (r === false) return false; if (r && typeof r === 'object') return r.on !== false; return r === true ? true : dflt; }
+const remAt = (st, k, dflt) => { const r = (st.reminders || {})[k]; return r && typeof r === 'object' ? toMin(r.at, dflt) : dflt; };
 function dueFor(docs, now) {
   const st = docs.settings; if (!st) return [];
-  const on = (k) => (st.reminders || {})[k] !== false;
-  const T = now.date, mk = T.slice(0, 7), day = docs.days[T] || {};
-  const out = []; const add = (key, at, body, tag) => { if (at <= now.mins && now.mins - at < WINDOW) out.push({ key, payload: { title: 'Level 27', body, tag, url: './' } }); };
-  if (on('check') && !day.checked) add(`check:${T}`, 18 * 60, 'Your 6 PM check is open. Two to fifteen minutes, then you\'re done for today.', 'check');
-  if (on('review') && now.dow === 5 && !day.review) add(`review:${T}`, 16 * 60, 'Friday check-in time. About 15 minutes, and your tree grows a branch.', 'review');
-  if (on('prayers')) { const p = prayers(st.city, T); for (const k in p) add(`p:${T}:${k}`, p[k], `It's time for ${k} (${hm(p[k])}).`, 'prayer'); }
-  if (on('month') && T.endsWith('-01') && !docs.months[mk]) add(`month:${mk}`, 10 * 60, 'New month. Tell Level 27 how much money you have, so it can count what\'s left each day.', 'month');
-  if (on('ice')) for (const [id, x] of Object.entries(docs.ice)) if (x && x.status === 'wait' && x.until === T) add(`ice:${id}`, 10 * 60, `Your wait on ${String(x.name || 'something').slice(0, 60)} is over. Still want it?`, 'ice:' + id);
+  const T = now.date, mk = T.slice(0, 7), day = docs.days[T] || {}, dom = +T.slice(8);
+  const out = []; const add = (key, at, body, tag, url = './') => { if (at != null && at <= now.mins && now.mins - at < WINDOW) out.push({ key, payload: { title: 'Level 27', body, tag, url } }); };
+  if (remOn(st, 'check') && !day.checked) { const at = remAt(st, 'check', 18 * 60); add(`check:${T}`, at, `Your evening check-in is open (${hm(at)}). Two to fifteen minutes, then you're done for today.`, 'check'); }
+  const rv = (st.reminders || {}).review, rvDay = rv && typeof rv === 'object' && Number.isInteger(rv.day) ? rv.day : 5;
+  if (remOn(st, 'review') && now.dow === rvDay && !day.review) add(`review:${T}`, remAt(st, 'review', 16 * 60), 'Friday check-in time. About 15 minutes, and your tree grows a branch.', 'review');
+  if (remOn(st, 'prayers')) { const p = prayers(st.city, T); for (const k in p) add(`p:${T}:${k}`, p[k], `It's time for ${k} (${hm(p[k])}).`, 'prayer'); }
+  if (remOn(st, 'month') && T.endsWith('-01') && !docs.months[mk]) add(`month:${mk}`, remAt(st, 'month', 10 * 60), 'New month. Tell Level 27 how much money you have, so it can count what\'s left each day.', 'month');
+  if (remOn(st, 'ice')) for (const [id, x] of Object.entries(docs.ice || {})) if (x && x.status === 'wait' && x.until === T) add(`ice:${id}`, remAt(st, 'ice', 10 * 60), `Your wait on ${String(x.name || 'something').slice(0, 60)} is over. Still want it?`, 'ice:' + id);
+  // Payments (V2): a plan running this month, not marked paid yet, on its due day or the set number of days before.
+  if (remOn(st, 'payments', false)) { const before = Math.max(0, Math.min(7, +((st.reminders || {}).payments?.before) || 0)), paid = docs.months[mk]?.paid || {};
+    for (const d of st.debts || []) if (d && d.id && !paid[d.id] && (!d.start || d.start <= mk) && (!d.end || d.end >= mk) && Number.isInteger(+d.dueDay) && +d.dueDay - before === dom)
+      add(`pay:${mk}:${d.id}`, remAt(st, 'payments', 10 * 60), `${String(d.name || 'A payment').slice(0, 60)} is due ${before ? `in ${before} day${before === 1 ? '' : 's'}` : 'today'}.`, 'pay:' + d.id); }
+  // Task reminders (V2): an open task with a reminder time, on its reminder day, or else on its due day.
+  for (const [id, t] of Object.entries(docs.tasks || {})) {
+    if (!t || t.done || t.dropped || !t.reminder) continue;
+    const onDay = t.remindOn ? t.remindOn === T : t.date === T; if (!onDay) continue;
+    add(`task:${T}:${id}`, toMin(t.reminder, null), `Reminder: ${String(t.title || 'a task').slice(0, 80)}`, 'task:' + id);
+  }
   return out;
 }
 // ---- core end ----
@@ -125,11 +140,15 @@ async function tick() {
   for (const s of subs.data) byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]);
   let sent = 0;
   for (const [uid, list] of byUser) {
-    const r = await db.from('l27_docs').select('col, id, data').eq('user_id', uid)
+    const r = await db.from('l27_docs').select('col, id, data').eq('user_id', uid).is('deleted_at', null)
       .or(`col.eq.settings,col.eq.ice,and(col.eq.days,id.eq.${now.date}),and(col.eq.months,id.eq.${now.date.slice(0, 7)})`);
     if (r.error) { console.log('read failed', r.error.message); continue; }
-    const docs: any = { settings: null, days: {}, ice: {}, months: {} };
+    // Only tasks that carry a reminder time are read, so the whole task list never leaves the database.
+    const tr = await db.from('l27_docs').select('id, data').eq('user_id', uid).eq('col', 'tasks').is('deleted_at', null).not('data->>reminder', 'is', null);
+    if (tr.error) console.log('task read failed', tr.error.message);
+    const docs: any = { settings: null, days: {}, ice: {}, months: {}, tasks: {} };
     for (const row of r.data) { if (row.col === 'settings') docs.settings = row.data; else if (docs[row.col]) docs[row.col][row.id] = row.data; }
+    for (const row of tr.data || []) docs.tasks[row.id] = row.data;
     for (const d of dueFor(docs, now)) {
       const claim = await db.from('l27_push_sent').insert({ user_id: uid, key: d.key });
       if (claim.error) { if (claim.error.code !== '23505') console.log('claim failed', claim.error.message); continue; }
@@ -155,7 +174,12 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.searchParams.has('vapid')) return json({ publicKey: (await keys()).publicKey });
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-    if (body.action === 'tick') return json(await tick());
+    if (body.action === 'tick') {
+      // Optional: once L27_CRON_SECRET is set for this function (and sent by the cron job), other callers can't start a run.
+      const secret = Deno.env.get('L27_CRON_SECRET');
+      if (secret && req.headers.get('x-l27-cron') !== secret) return json({ error: 'Not allowed.' }, 403);
+      return json(await tick());
+    }
     if (body.action === 'test') return await test(req);
     return json({ ok: true, name: 'l27-push' });
   } catch (e) {
