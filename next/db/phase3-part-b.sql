@@ -1,0 +1,24 @@
+-- B1. Only saves that raise the version by exactly one are accepted. V1 never sends a version, so its saves are refused.
+create or replace function public.l27_docs_guard() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' and new.rev <> 1 then
+    raise exception 'Level 27: this version of the app is read-only' using errcode = '42501';
+  end if;
+  if tg_op = 'UPDATE' and new.rev <> old.rev + 1 then
+    raise exception 'Level 27: this version of the app is read-only' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists l27_docs_guard on public.l27_docs;
+create trigger l27_docs_guard before insert or update on public.l27_docs
+  for each row execute function public.l27_docs_guard();
+
+-- B2. No direct deletes. V2 marks records deleted through l27_put, so nothing is lost by mistake.
+drop policy if exists "own docs delete" on public.l27_docs;
+
+-- B3. Finding 29: deleting the account no longer deletes the data with it.
+--     The name of the existing link is checked first with the query in 23.7 and put in here.
+alter table public.l27_docs drop constraint if exists l27_docs_user_id_fkey;
+alter table public.l27_docs add constraint l27_docs_user_id_fkey
+  foreign key (user_id) references auth.users (id) on delete restrict;
