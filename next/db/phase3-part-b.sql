@@ -22,3 +22,10 @@ drop policy if exists "own docs delete" on public.l27_docs;
 alter table public.l27_docs drop constraint if exists l27_docs_user_id_fkey;
 alter table public.l27_docs add constraint l27_docs_user_id_fkey
   foreign key (user_id) references auth.users (id) on delete restrict;
+
+-- B4. Writes go through l27_put only. It now runs with its own rights, and devices lose direct write access,
+--     so an old copy of the app can't write at all, even one that sends a version number.
+alter function public.l27_put(text, text, jsonb, bigint, uuid, boolean) security definer;
+revoke insert, update, delete on public.l27_docs from anon, authenticated;
+revoke insert, update, delete on public.l27_ops from anon, authenticated;
+revoke insert, delete on public.l27_conflicts from anon, authenticated;

@@ -34,10 +34,12 @@ create table if not exists public.l27_ops (
   primary key (user_id, op_id)
 );
 alter table public.l27_ops enable row level security;
+drop policy if exists "own ops read" on public.l27_ops;
 create policy "own ops read" on public.l27_ops for select using (auth.uid() = user_id);
+drop policy if exists "own ops add" on public.l27_ops;
 create policy "own ops add" on public.l27_ops for insert with check (auth.uid() = user_id);
 
--- A4. Conflicts are kept on the server for your review, with both versions.
+-- A4. Conflicts are kept on the server for your review, with both versions. l27_put writes them, once per operation.
 create table if not exists public.l27_conflicts (
   user_id uuid not null default auth.uid(),
   conflict_id uuid primary key default gen_random_uuid(),
@@ -48,12 +50,17 @@ create table if not exists public.l27_conflicts (
   server_data jsonb,
   server_rev bigint,
   created_at timestamptz not null default now(),
+  op_id uuid,
   resolved_at timestamptz,
-  resolution text check (resolution in ('device', 'server', 'merged'))
+  resolution text check (resolution in ('device', 'server', 'merged')),
+  unique (user_id, op_id)
 );
 alter table public.l27_conflicts enable row level security;
+drop policy if exists "own conflicts read" on public.l27_conflicts;
 create policy "own conflicts read" on public.l27_conflicts for select using (auth.uid() = user_id);
+drop policy if exists "own conflicts add" on public.l27_conflicts;
 create policy "own conflicts add" on public.l27_conflicts for insert with check (auth.uid() = user_id);
+drop policy if exists "own conflicts resolve" on public.l27_conflicts;
 create policy "own conflicts resolve" on public.l27_conflicts for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- A5. Backups that can't be changed or deleted from the app, and aren't deleted with the account (no cascade link).
@@ -67,7 +74,9 @@ create table if not exists public.l27_backups (
   payload jsonb not null
 );
 alter table public.l27_backups enable row level security;
+drop policy if exists "own backups read" on public.l27_backups;
 create policy "own backups read" on public.l27_backups for select using (auth.uid() = user_id);
+drop policy if exists "own backups add" on public.l27_backups;
 create policy "own backups add" on public.l27_backups for insert with check (auth.uid() = user_id);
 -- No update or delete policy: a saved backup can only be read.
 
@@ -88,12 +97,17 @@ begin
   select * into cur from public.l27_docs d where d.user_id = uid and d.col = p_col and d.id = p_id for update;
   if not found then
     if p_base_rev <> 0 then
+      insert into public.l27_conflicts (user_id, col, id, device_data, device_base_rev, server_data, server_rev, op_id)
+        values (uid, p_col, p_id, p_data, p_base_rev, null, null, p_op) on conflict (user_id, op_id) do nothing;
       return query select 'conflict'::text, null::bigint, null::jsonb, null::timestamptz; return;
     end if;
     begin
       insert into public.l27_docs (user_id, col, id, data, rev, deleted_at, op_id)
         values (uid, p_col, p_id, p_data, 1, case when p_delete then now() end, p_op);
     exception when unique_violation then
+      insert into public.l27_conflicts (user_id, col, id, device_data, device_base_rev, server_data, server_rev, op_id)
+        select uid, p_col, p_id, p_data, p_base_rev, d.data, d.rev, p_op from public.l27_docs d
+        where d.user_id = uid and d.col = p_col and d.id = p_id on conflict (user_id, op_id) do nothing;
       return query select 'conflict'::text, d.rev, d.data, d.deleted_at from public.l27_docs d
         where d.user_id = uid and d.col = p_col and d.id = p_id;
       return;
@@ -103,6 +117,9 @@ begin
     return;
   end if;
   if cur.rev <> p_base_rev then
+    insert into public.l27_conflicts (user_id, col, id, device_data, device_base_rev, server_data, server_rev, op_id)
+      values (uid, p_col, p_id, case when p_delete then null else p_data end, p_base_rev, cur.data, cur.rev, p_op)
+      on conflict (user_id, op_id) do nothing;
     return query select 'conflict'::text, cur.rev, cur.data, cur.deleted_at; return;
   end if;
   update public.l27_docs d set
@@ -126,3 +143,50 @@ language sql stable security invoker set search_path = public as $$
 $$;
 revoke all on function public.l27_fingerprints() from public, anon;
 grant execute on function public.l27_fingerprints() to authenticated;
+
+-- A8. Device linking with a one-time 6-digit code, in place of today's link that carries the sign-in password.
+--     A signed-in device asks for a code. Only its fingerprint is stored. It works once, for 10 minutes,
+--     and a new code cancels the old one. The code is checked by a small server function (see the sync design).
+create table if not exists public.l27_link_codes (
+  code_hash text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz
+);
+alter table public.l27_link_codes enable row level security;
+-- No policies: no device can read or write this table directly. Only l27_link_start and the server function touch it.
+
+create or replace function public.l27_link_start()
+returns table (code text, expires_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  c text;
+  e timestamptz := now() + interval '10 minutes';
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  delete from public.l27_link_codes l where l.user_id = uid and l.used_at is null;
+  loop
+    c := lpad(((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))::bit(32)::bigint) % 1000000)::text, 6, '0');
+    begin
+      insert into public.l27_link_codes (code_hash, user_id, expires_at)
+        values (encode(sha256(convert_to(c, 'UTF8')), 'hex'), uid, e);
+      exit;
+    exception when unique_violation then
+      -- The same code is already waiting for another account: draw again.
+    end;
+  end loop;
+  return query select c, e;
+end $$;
+revoke all on function public.l27_link_start() from public, anon;
+grant execute on function public.l27_link_start() to authenticated;
+
+-- A9. Wrong codes are counted, so guessing is stopped (10 a device address an hour, 50 in all every 10 minutes).
+create table if not exists public.l27_link_fails (
+  ip_hash text not null,
+  at timestamptz not null default now()
+);
+create index if not exists l27_link_fails_at on public.l27_link_fails (at);
+alter table public.l27_link_fails enable row level security;
+-- No policies: only the server function reads and writes it.
