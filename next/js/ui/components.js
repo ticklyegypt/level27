@@ -1,0 +1,19 @@
+// Shared building blocks for screens. Each returns an HTML string; data is escaped with esc().
+import { esc } from './dom.js';
+import { icon } from './icons.js';
+import { AREAS } from '../calc/xp.js';
+export const pageHead = (title, sub = '', right = '') => `<header class="page-head"><div class="grow"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${right}</header>`;
+export const card = (title, body, o = {}) => `<section class="card${o.cls ? ' ' + o.cls : ''}"${o.tap ? ` data-open="${esc(o.tap)}" tabindex="0" role="button" aria-label="${esc(title)}, open details"` : ''}${o.id ? ` id="${esc(o.id)}"` : ''}>${title ? `<div class="card-head">${o.icon ? `<span class="chip ${o.area || ''}" style="padding:6px">${icon(o.icon)}</span>`.replace('<svg class=""', '<svg style="width:16px;height:16px"') : ''}<h3>${esc(title)}</h3>${o.sub ? `<span class="sub">${esc(o.sub)}</span>` : ''}${o.action || ''}${o.tap ? `<span class="mute" aria-hidden="true" style="display:flex">${icon('chev').replace('<svg class=""', '<svg style="width:18px;height:18px"')}</span>` : ''}</div>` : ''}${body}</section>`;
+export const tile = (k, v, n = '', o = {}) => `<button class="tile" ${o.open ? `data-open="${esc(o.open)}"` : ''} aria-label="${esc(k)}: ${esc(String(v).replace(/<[^>]+>/g, ''))}${n ? ', ' + esc(n) : ''}"><span class="k">${o.icon ? icon(o.icon).replace('<svg class=""', `<svg style="width:15px;height:15px;color:${o.color || 'var(--ink-2)'}"`) : ''}${esc(k)}</span><span class="v" ${o.color ? `style="color:${o.color}"` : ''}>${v}</span>${n ? `<span class="n">${esc(n)}</span>` : ''}</button>`;
+export const stat = (k, v, n = '') => `<div class="stat"><span class="k">${esc(k)}</span><span class="v">${v}</span>${n ? `<span class="n">${esc(n)}</span>` : ''}</div>`;
+export const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`;
+export const chip = (text, cls = '') => `<span class="chip ${cls}">${esc(text)}</span>`;
+export const areaChip = a => `<span class="chip ${a}">${esc(AREAS[a] || a)}</span>`;
+export const bar = (p, color = 'var(--blue)', cls = '') => `<div class="bar ${cls}" role="progressbar" aria-valuenow="${Math.round(p * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(Math.max(0, Math.min(1, p)) * 100).toFixed(1)}%;background:${color}"></i></div>`;
+export const empty = (ic, title, text, action = '') => `<div class="empty"><div class="ic">${icon(ic)}</div><h4>${esc(title)}</h4><p class="sm">${esc(text)}</p>${action ? `<div style="margin-top:12px">${action}</div>` : ''}</div>`;
+export const banner = (ic, title, text, action = '', kind = '') => `<div class="banner ${kind}" role="status"><span class="ic">${icon(ic)}</span><div class="grow"><b>${esc(title)}</b>${text ? `<div class="sm">${esc(text)}</div>` : ''}</div>${action}</div>`;
+export const skeleton = (lines = 3) => `<section class="card" aria-busy="true" aria-label="Loading"><div class="skel" style="height:18px;width:40%"></div>${Array.from({ length: lines }, (_, i) => `<div class="skel" style="height:14px;margin-top:12px;width:${90 - i * 12}%"></div>`).join('')}</section>`;
+export const tick = (on, attrs, label) => `<button class="tick" role="checkbox" aria-checked="${on}" aria-label="${esc(label)}" ${attrs}>${icon('check')}</button>`;
+export const btn = (label, attrs = '', cls = '') => `<button class="btn ${cls}" ${attrs}>${label}</button>`;
+export const field = (label, input, hint = '') => `<label class="field"><span>${esc(label)}</span>${input}${hint ? `<small class="mute xs">${esc(hint)}</small>` : ''}</label>`;
+export const seg = (name, opts, cur) => `<div class="seg" role="group" aria-label="${esc(name)}">${opts.map(([k, l]) => `<button data-seg="${esc(name)}" data-v="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join('')}</div>`;

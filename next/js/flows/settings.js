@@ -1,0 +1,39 @@
+// Settings sheets: countdown dates, habits, reminders and profile. All save only to the demo store.
+import { state, update } from '../core/store.js';
+import { today, addDays, DOW } from '../core/time.js';
+import { esc } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import { openSheet, closeSheet, toast } from '../ui/sheet.js';
+import { field } from '../ui/components.js';
+import { CITIES } from '../calc/prayers.js';
+export function countdownSheet() {
+  const cd = state().settings.countdown || { label: '', date: '', from: '', extra: [] };
+  const exRow = (e, k) => `<div class="row nowrap ex" data-k="${k}"><input class="input" type="date" value="${esc(e.from || '')}" aria-label="Extra time from"><span class="mute">to</span><input class="input" type="date" value="${esc(e.to || '')}" aria-label="Extra time to"><button type="button" class="btn ghost icon-btn sm" data-rm aria-label="Remove this extra time">${icon('x')}</button></div>`;
+  openSheet({ title: 'Countdown', body: `<form id="cdf" class="col" novalidate>${field('Name', `<input class="input" name="label" maxlength="60" value="${esc(cd.label || '')}" placeholder="For example: End of service">`)}<div class="grid2">${field('Start date', `<input class="input" type="date" name="from" value="${esc(cd.from || '')}">`, 'Used to count days served')}${field('Last day', `<input class="input" type="date" name="date" required value="${esc(cd.date || '')}">`)}</div><small class="err" id="cd-err" hidden></small><div><b class="sm">Extra time</b><p class="mute xs">Periods with every day but Friday counted as service.</p><div id="exs" class="col" style="gap:8px;margin-top:8px">${(cd.extra || []).map(exRow).join('')}</div><button type="button" class="btn ghost sm" id="ex-add" style="margin-top:8px">${icon('plus')} Add extra time</button></div></form><p class="note">Changing dates here keeps your extra time. (A link from the old app used to erase it; that's fixed in V2.)</p>`,
+    foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn pri grow" form="cdf">Save</button>',
+    init: el => { const f = el.querySelector('#cdf'), exs = el.querySelector('#exs');
+      el.querySelector('#ex-add').onclick = () => { exs.insertAdjacentHTML('beforeend', exRow({}, exs.children.length)); };
+      exs.addEventListener('click', e => { if (e.target.closest('[data-rm]')) e.target.closest('.ex').remove(); });
+      f.onsubmit = e => { e.preventDefault(); const err = el.querySelector('#cd-err'), date = f.date.value, from = f.from.value;
+        const extra = [...exs.querySelectorAll('.ex')].map(r => { const [a, b] = r.querySelectorAll('input'); return { from: a.value, to: b.value }; }).filter(x => x.from && x.to);
+        const bad = !date ? 'Pick the last day.' : from && from >= date ? 'The start date has to be before the last day.' : extra.some(x => x.from > x.to) ? 'Each extra time has to end after it starts.' : '';
+        if (bad) { err.textContent = bad; err.hidden = false; return; }
+        update(st => { st.settings.countdown = { ...st.settings.countdown, label: f.label.value.trim() || 'Countdown', date, from: from || null, started: !!from, extra }; }); closeSheet(true); toast('Countdown saved'); }; } });
+}
+export function habitsSheet() {
+  const h = state().settings.habits || {};
+  openSheet({ title: 'Habits', body: `<form id="hf" class="col"><p class="mute sm">Up to three habits to mark each evening.</p>${['a', 'b', 'c'].map((k, i) => field(`Habit ${i + 1}`, `<input class="input" name="${k}" maxlength="60" value="${esc(h[k] || '')}">`)).join('')}</form><p class="note">Removing a habit keeps its history.</p>`, foot: '<button class="btn pri block" form="hf">Save</button>',
+    init: el => { el.querySelector('#hf').onsubmit = e => { e.preventDefault(); const f = e.target; update(st => { st.settings.habits = Object.fromEntries(['a', 'b', 'c'].map(k => [k, f[k].value.trim()]).filter(x => x[1])); }); closeSheet(true); toast('Habits saved'); }; } });
+}
+export function profileSheet() {
+  const s = state().settings;
+  openSheet({ title: 'You and your week', body: `<form id="pf" class="col">${field('Name', `<input class="input" name="name" maxlength="40" value="${esc(s.name)}">`)}${field('City for prayer times', `<select class="input" name="city">${Object.keys(CITIES).map(c => `<option ${c === s.city ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`)}<div class="grid2">${field('Long-day name', `<input class="input" name="longLabel" maxlength="30" value="${esc(s.longLabel || '')}">`)}${field('Work name', `<input class="input" name="workName" maxlength="30" value="${esc(s.workName || '')}">`)}</div><fieldset><legend class="sm"><b>Long days</b></legend><div class="row" style="gap:6px">${DOW.map((d, i) => `<label class="chip"><input type="checkbox" name="long" value="${i}" ${(s.longDays || []).includes(i) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`).join('')}</div></fieldset><fieldset><legend class="sm"><b>Training days</b></legend><div class="row" style="gap:6px">${DOW.map((d, i) => `<label class="chip"><input type="checkbox" name="train" value="${i}" ${(s.trainDays || []).includes(i) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`).join('')}</div></fieldset>${field('Water goal (glasses)', `<input class="input" name="water" type="number" min="1" max="20" value="${s.waterGoal || 8}">`)}</form>`, foot: '<button class="btn pri block" form="pf">Save</button>',
+    init: el => { el.querySelector('#pf').onsubmit = e => { e.preventDefault(); const f = e.target, all = n => [...f.querySelectorAll(`[name=${n}]:checked`)].map(x => +x.value);
+      update(st => Object.assign(st.settings, { name: f.name.value.trim() || 'You', city: f.city.value, longLabel: f.longLabel.value.trim() || 'Long day', workName: f.workName.value.trim() || 'Work', longDays: all('long'), trainDays: all('train'), waterGoal: Math.max(1, Math.min(20, +f.water.value || 8)) })); closeSheet(true); toast('Saved'); }; } });
+}
+const REM = [['check', 'Evening check-in', true], ['review', 'Friday check-in', true], ['prayers', 'Prayer times', false], ['month', 'New month: set your money', true], ['payments', 'Payments due', true], ['ice', 'Ice box: wait is over', true], ['goals', 'Savings goals', true], ['career', 'Career step', true]];
+export function remindersSheet() {
+  const r = state().settings.reminders || {};
+  openSheet({ title: 'Reminders', body: `<form id="rf">${REM.map(([k, l, t]) => `<div class="item"><input type="checkbox" class="switch" name="${k}" ${r[k]?.on ? 'checked' : ''} aria-label="${esc(l)}"><div class="grow t">${esc(l)}</div>${t ? `<input class="input" type="time" name="${k}-at" value="${esc(r[k]?.at || '10:00')}" aria-label="${esc(l)} time" style="width:120px">` : '<span class="mute xs">At each prayer</span>'}</div>`).join('')}</form><p class="note">In this preview nothing is sent. V2 keeps your reminders working from the same server as today.</p>`, foot: '<button class="btn pri block" form="rf">Save</button>',
+    init: el => { el.querySelector('#rf').onsubmit = e => { e.preventDefault(); const f = e.target; update(st => { for (const [k, , t] of REM) st.settings.reminders[k] = { ...st.settings.reminders[k], on: f[k].checked, ...(t ? { at: f[k + '-at'].value } : {}) }; }); closeSheet(true); toast('Reminders saved'); }; } });
+}

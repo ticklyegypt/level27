@@ -1,0 +1,26 @@
+/* Level 27 V2 design tokens. Every color, size and shadow in the app comes from here. */
+:root {
+  color-scheme: light;
+  /* surfaces and text */
+  --bg: #F2F5FB; --card: #FFFFFF; --soft: #EAF0F9; --ink: #0B1B33; --ink-2: #5A6A83; --line: #E2E8F2;
+  /* brand and areas */
+  --blue: #2563EB; --blue-press: #1D4ED8; --sky: #0EA5E9;
+  --body: #0F9D6E; --money: #D97706; --faith: #4F46E5; --mind: #7C3AED; --career: #EA580C;
+  /* status */
+  --ok: #0F9D6E; --warn: #B45309; --danger: #DC2626; --info: #2563EB;
+  --ok-bg: #E7F6F0; --warn-bg: #FEF3E2; --danger-bg: #FDECEC; --info-bg: #E8EFFD;
+  /* area tints for chips and icons */
+  --body-bg: #E6F5EF; --money-bg: #FDF1E1; --faith-bg: #ECEBFC; --mind-bg: #F1EAFD; --career-bg: #FDEDE3;
+  /* type */
+  --font-head: "Plus Jakarta Sans", Inter, system-ui, sans-serif; --font-body: Inter, system-ui, sans-serif;
+  --t-xs: 12px; --t-sm: 13px; --t-md: 15px; --t-lg: 17px; --t-xl: 20px; --t-2xl: 26px; --t-3xl: 34px; --t-4xl: 44px;
+  /* spacing, 4 px steps */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+  /* shape and depth */
+  --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 24px; --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(11, 27, 51, .04), 0 2px 8px rgba(11, 27, 51, .04);
+  --shadow-2: 0 8px 24px -8px rgba(20, 50, 110, .18);
+  --shadow-3: 0 18px 40px -12px rgba(20, 50, 110, .30);
+  --focus: 0 0 0 3px rgba(37, 99, 235, .35);
+  --tap: 44px; --sidebar: 220px; --ease: cubic-bezier(.2, .7, .2, 1);
+}
