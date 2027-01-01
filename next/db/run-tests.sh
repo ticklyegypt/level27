@@ -103,4 +103,8 @@ check "After rollback a V1-style save works again" '^$' "$(as $A "insert into l2
 check "After rollback no record was lost" '^t$' "$(as $A "select count(*) >= 5 from l27_docs")"
 check "After rollback the version log shows Part A only" '^v2-part-a$' "$(as $A "select string_agg(version, ',') from l27_schema")"
 check "After rollback deleting the account still doesn't delete data" 'violates foreign key|restrict' "$($P -c "delete from auth.users where id='$A'" 2>&1)"
+echo "== Rollback of Part A"
+out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/rollbackA.sql 2>&1); check "Rollback A runs with no error" '^$' "$(echo "$out" | grep -i error)"
+check "After rollback A a V1-style save works" '^$' "$(as $A "insert into l27_docs (user_id,col,id,data,updated_at) values ('$A','tasks','t1','{\"title\":\"V1 only\"}',now()) on conflict (user_id,col,id) do update set data=excluded.data, updated_at=excluded.updated_at" | grep -i error)"
+check "After rollback A every record, backup and conflict is still there" '^t t t$' "$(echo $(as $A "select count(*) >= 5 from l27_docs") $(as $A "select count(*) = 1 from l27_backups") $(as $A "select count(*) >= 2 from l27_conflicts"))"
 echo "$pass passed, $fail failed"
