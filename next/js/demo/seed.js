@@ -1,6 +1,6 @@
 // Sample data for the preview. Made-up values only: nothing here comes from a real account.
 import { today, addDays, dow, monthKey, prevMonth, isoWeek } from '../core/time.js';
-import { waitDays } from '../calc/money.js';
+import { waitDays, monthMoney } from '../calc/money.js';
 function rng(seed) { let h = seed >>> 0; return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
 export function seed() {
   const T = today(), r = rng(2027), pick = a => a[Math.floor(r() * a.length)], n = (a, b) => Math.round(a + r() * (b - a));
@@ -23,13 +23,15 @@ export function seed() {
     if (!isToday) { ['a', 'b'].forEach(k => { if (r() > 0.12) { d.habits[k] = r() > 0.27 ? 'yes' : 'no'; if (d.habits[k] === 'yes') add('mind', 10); } }); }
     if (!isToday && r() > 0.3) { d.checked = true; add('mind', 15); }
     if (w === 5 && !isToday && i < 70 && r() > 0.2) { d.review = true; add('mind', 50); }
-    const sp = isToday ? 1 : n(0, 3); for (let j = 0; j < sp; j++) { const c = pick(['food', 'food', 'food', 'transport', 'transport', 'shopping', 'fun', 'bills', 'other']); const a = { food: n(60, 260), transport: n(30, 120), shopping: n(200, 900), fun: n(100, 400), bills: n(300, 700), other: n(50, 300) }[c]; d.spends.push({ id: x + j, a, n: { food: pick(['Lunch', 'Groceries', 'Coffee', 'Dinner out']), transport: pick(['Bus', 'Ride', 'Fuel']), shopping: pick(['T-shirt', 'Headphones', 'Shoes']), fun: pick(['Cinema', 'Match tickets', 'Games']), bills: pick(['Internet', 'Phone credit', 'Electricity']), other: pick(['Gift', 'Haircut', 'Pharmacy']) }[c], c, t: 0 }); add('money', 2); }
+    const sp = isToday ? 1 : n(0, 3); for (let j = 0; j < sp; j++) { const c = pick(['food', 'food', 'food', 'transport', 'transport', 'shopping', 'fun', 'bills', 'other']); const a = { food: n(60, 260), transport: n(30, 120), shopping: n(150, 500), fun: n(80, 300), bills: n(300, 700), other: n(50, 300) }[c]; d.spends.push({ id: x + j, a, n: { food: pick(['Lunch', 'Groceries', 'Coffee', 'Dinner out']), transport: pick(['Bus', 'Ride', 'Fuel']), shopping: pick(['T-shirt', 'Headphones', 'Shoes']), fun: pick(['Cinema', 'Match tickets', 'Games']), bills: pick(['Internet', 'Phone credit', 'Electricity']), other: pick(['Gift', 'Haircut', 'Pharmacy']) }[c], c, t: 0 }); add('money', 2); }
     if (!isToday && +x.slice(8) % 6 === 0) { d.moneyLeft = null; }
     if (i <= 12) d.pod = 1200 + (12 - i) * 0 + Math.round((12 - i) * 118 + r() * 20);
     days[x] = d;
   }
   // a money report a few days ago, so "Money left" has an actual figure
-  const rep = monthKey(addDays(T, -3)) === monthKey(T) ? addDays(T, -3) : T; // keep the report inside this month if (days[rep]) { days[rep].moneyLeft = 5400; days[rep].xp.money = (days[rep].xp.money || 0) + 10; }
+  // keep the report inside this month
+  const rep = monthKey(addDays(T, -3)) === monthKey(T) ? addDays(T, -3) : T;
+  if (days[rep]) { days[rep].moneyLeft = 5400; days[rep].xp.money = (days[rep].xp.money || 0) + 10; }
   const mk = monthKey(T), pm = prevMonth(mk), ppm = prevMonth(pm);
   const months = { [ppm]: { start: 11000, setAt: ppm + '-01', paid: { d1: 'own' } }, [pm]: { start: 11500, setAt: pm + '-01', paid: { d1: 'own', d2: 'own' } }, [mk]: { start: 12000, setAt: mk + '-01', paid: { d1: 'own' }, toGoals: { g1: 500 } } };
   const t = (id, o) => [id, { title: '', space: 'personal', area: 'mind', date: T, first: T, created: 0, main: false, done: false, priority: 'normal', status: 'open', ...o }];
@@ -56,5 +58,8 @@ export function seed() {
     { id: 'k7', kind: 'milestone', name: 'First dashboard shared', date: addDays(T, 20), done: false }, { id: 'k8', kind: 'interview', name: 'Practise 10 common questions', progress: 0.4 }];
   const learning = [{ id: 'l1', kind: 'course', name: 'Get started with Power BI', status: 'in progress', progress: 0.6, goal: 'data' }, { id: 'l2', kind: 'book', name: 'Storytelling with Data', status: 'in progress', progress: 0.3, goal: 'data' }, { id: 'l3', kind: 'course', name: 'SQL basics', status: 'done', progress: 1, goal: 'data' }, { id: 'l4', kind: 'lesson', name: 'Label every chart axis', status: 'done', progress: 1, note: 'A chart without units confuses people.' }, { id: 'l5', kind: 'course', name: 'Excel pivot tables', status: 'done', progress: 1, goal: 'data' }];
   const timeline = [{ id: 'e1', title: 'Started Level 27', date: created, kind: 'personal', done: true }, { id: 'e2', title: 'Finished SQL basics', date: addDays(T, -30), kind: 'career', done: true }, { id: 'e3', title: 'Laptop fund reaches 80%', date: addDays(T, -4), kind: 'money', done: true }, { id: 'e4', title: 'Submit first portfolio project', date: addDays(T, 25), kind: 'career', done: false }, { id: 'e5', title: 'Sample countdown ends', date: settings.countdown.date, kind: 'countdown', done: false }, { id: 'e6', title: 'Emergency fund at 50%', date: addDays(T, 180), kind: 'money', done: false }];
-  return { schema: 2, settings, days, tasks, projects, ice, goals, vision, career, careerItems, learning, timeline, months, ui: { dismissed: [] } };
+  const out = { schema: 2, settings, days, tasks, projects, ice, goals, vision, career, careerItems, learning, timeline, months, ui: { dismissed: [] } };
+  // The sample report sits a little under the expected figure, like a real month with a few unlogged spends.
+  if (days[rep]) { const mm = monthMoney(out, monthKey(T)); days[rep].moneyLeft = Math.max(0, Math.round((mm.expected - mm.spends.filter(x => x.date > rep).reduce((a, x) => a + x.a, 0) - 180) / 10) * 10); }
+  return out;
 }
