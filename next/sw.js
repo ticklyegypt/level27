@@ -1,7 +1,7 @@
 // Preview service worker. Its scope is /next/ only, so it never touches the live app at the root,
 // its push reminders or its data. It keeps the preview's own files (fonts included) for offline use.
 // It makes no requests of its own to any other site and stores nothing but copies of these files.
-const CACHE = 'l27v2-preview-4';
+const CACHE = 'l27v2-preview-5';
 const FONTS = ['inter-latin-400-normal', 'inter-latin-500-normal', 'inter-latin-600-normal', 'inter-latin-700-normal',
   'plus-jakarta-sans-latin-600-normal', 'plus-jakarta-sans-latin-700-normal', 'plus-jakarta-sans-latin-800-normal'].map(f => `./fonts/${f}.woff2`);
 
@@ -21,6 +21,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })));
     return;
   }
-  // Everything else: the network first so updates show, the saved copy when offline.
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./'))));
+  // Everything else: the network first, checked with the server each time (no stale copy from the browser's cache,
+  // so a new version never mixes with old files), and the saved copy when offline.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request).then(hit => hit || caches.match('./'))));
 });
