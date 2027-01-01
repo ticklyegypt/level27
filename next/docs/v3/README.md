@@ -9,7 +9,7 @@ demo (`/next/#/intel`) and is switched off in the account (`live.html` sends `#/
 | Contracts: AssistantRequest, ContextBundle, AssistantResponse | `js/intel/contracts.js` | Built, tested |
 | Engine: question type, period (Sat–Fri weeks), permitted retrieval, evidence with revision and date, every number from `money.js` / `reports.js` / `plan.js` | `js/intel/engine.js` | Built, tested |
 | Drafts: move task, new task; nothing changes until ticked and confirmed | `engine.js` `applyDrafts`, Ask screen | Built, tested |
-| AI adapter: built-in rules, test stand-in, your-own-endpoint adapter | `js/intel/assistant.js` | Rules and stand-in tested; endpoint adapter **not connected, not tested against a real service** |
+| AI adapter: built-in rules, test stand-in, Workers AI through your own Worker | `js/intel/assistant.js`, `worker/ai/` | Rules and stand-in tested; Worker tested with a fake AI (10 checks); **not deployed, not tested against the real service** |
 | Reply checks: JSON shape, cited records must be ones given, no number that isn't in the records, no claimed actions or health advice, no actions added by the model | `assistant.js` `validate` | Built, tested |
 | Daily limit, cache that knows when records changed, time limit, cancel, fallback for every failure | `assistant.js` | Built, tested |
 | Insights with Why / Dismiss / Not relevant / Review later, state synced as its own records | `js/intel/insights.js` | Built, tested |
@@ -57,6 +57,10 @@ Screen tests (`test/dom/run.mjs`, headless): the 4 V3 tests pass (answer with ev
 ## Storage proposal (nothing applied)
 - **No database change is needed for V3.** Insight choices use the existing records table (`col = 'insightState'`), which the Part A write rules already accept. Conversations stay on the device.
 - If you later want conversations on every device, `db/proposals/v3-intelligence.sql` adds the optional tables from the spec with row security. Review only. On the local stand-in (synthetic users): you add and read your own messages, another account sees 0 and can't write as you, signed-out sees 0, and messages can't be edited. Also checked there: an `insightState` record saves through the normal `l27_put` with Part B on.
+
+## Workers AI (built, not deployed)
+The Ask screen offers Cloudflare Workers AI once the Worker's address is set; until then the option is greyed out. The
+Worker runs on the free plan and keeps its own daily budget (6,000 Neurons, 150 calls), so the cost stays $0. Setup: `worker/ai/README.md`.
 
 ## To go live (needs your yes)
 1. Approve V2 stabilization first (pod log back, tests).

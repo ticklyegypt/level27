@@ -14,6 +14,10 @@ preview can't reach your account or any other service. Search engines are told n
 
 Branch addresses look like `claude-v3-intelligence.<project>.pages.dev` (Cloudflare turns `/` into `-`).
 
+## Optional: Workers AI in the preview
+Set the environment variable `PREVIEW_AI_URL` to your AI Worker's https address (see `worker/ai/README.md`). The build then
+allows the preview to call that one address and nothing else. Without it, the Ask screen uses its built-in answers.
+
 ## Limits (Cloudflare's page, checked Jan 1, 2027)
 Free plan: 500 builds a month, 1 at a time, up to 20,000 files per site, 25 MiB per file. This repo's preview is
 under 100 files and each push is one build, so normal use stays far inside that. The page lists limits, not
