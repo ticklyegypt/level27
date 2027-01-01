@@ -62,3 +62,6 @@ $('#fab').innerHTML = icon('plus'); $('#fab').onclick = () => quickAdd();
 render();
 // Read-only hooks for the layout test page (same preview, demo data only).
 window.L27_TEST = { sync, setNet, checkBackup, exportDemo };
+
+// Keeps the preview's own files and bundled fonts for offline use. Scope is this folder only, never the live app.
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});

@@ -12,7 +12,7 @@
   /* area tints for chips and icons */
   --body-bg: #E6F5EF; --money-bg: #FDF1E1; --faith-bg: #ECEBFC; --mind-bg: #F1EAFD; --career-bg: #FDEDE3;
   /* type */
-  --font-head: "Plus Jakarta Sans", Inter, system-ui, sans-serif; --font-body: Inter, system-ui, sans-serif;
+  --font-head: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --t-xs: 12px; --t-sm: 13px; --t-md: 15px; --t-lg: 17px; --t-xl: 20px; --t-2xl: 26px; --t-3xl: 34px; --t-4xl: 44px;
   /* spacing, 4 px steps */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;

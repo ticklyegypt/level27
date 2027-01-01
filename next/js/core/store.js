@@ -7,7 +7,21 @@ let S = null; const subs = new Set();
 export const sync = { state: 'saved', queued: 0, net: 'online', lastSaved: Date.now(), error: null, conflict: null };
 export const view = { loading: false, failed: false };
 
-function load() { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.schema === 2) return o; } catch { /* fall through to a fresh seed */ } return seed(); }
+// Older demo copies kept a goal's total in goal.saved and this month's deposits in months[mk].toGoals.
+// They are moved into the goal's ledger once: the monthly deposits become transfers, the rest becomes the opening amount.
+// Nothing is dropped, and running it twice changes nothing.
+export function migrateGoals(o) {
+  for (const [id, g] of Object.entries(o.goals || {})) {
+    if (g.moves && g.opening != null) continue;
+    const moves = Array.isArray(g.moves) ? g.moves : [];
+    let fromMonths = 0;
+    for (const [mk, m] of Object.entries(o.months || {})) { const v = +(m.toGoals?.[id] || 0); if (v) { moves.push({ id: `old-${mk}-${id}`, date: `${mk}-01`, t: 0, a: v, note: 'Moved from the old goal total' }); fromMonths += v; } }
+    g.opening = Math.max(0, Math.round((+g.saved || 0) - fromMonths)); g.moves = moves; delete g.saved;
+  }
+  for (const m of Object.values(o.months || {})) delete m.toGoals;
+  return o;
+}
+function load() { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.schema === 2) return migrateGoals(o); } catch { /* fall through to a fresh seed */ } return seed(); }
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { sync.state = 'error'; sync.error = 'This browser is out of storage space.'; } }
 export function state() { if (!S) { S = load(); persist(); } return S; }
 export const onChange = fn => { subs.add(fn); return () => subs.delete(fn); };
@@ -42,4 +56,4 @@ export function checkBackup(text) {
   const count = x => Object.keys(x || {}).length;
   return { ok: true, data: d, saved: o.saved, counts: { days: count(d.days), tasks: count(d.tasks), goals: count(d.goals), months: count(d.months), vision: count(d.vision) } };
 }
-export function applyBackup(d) { S = d; persist(); update(() => {}, {}); }
+export function applyBackup(d) { S = migrateGoals(d); persist(); update(() => {}, {}); }

@@ -17,6 +17,24 @@ export function spendsIn(days, mk) { return Object.values(days).filter(d => d.da
 function movedOut(months, mk) { const m = months[mk]; return !!(m && m.start != null && m.setAt && monthKey(m.setAt) === mk && isLate(m.setAt) && months[nextMonth(mk)]?.start == null); }
 export function incomeOf(months, mk) { const m = months[mk]; let v = m && m.start != null && !movedOut(months, mk) ? +m.start : 0; const p = prevMonth(mk); if (movedOut(months, p)) v += +months[p].start; return v; }
 
+// Savings goals keep their own ledger of transfers. Putting money in is a transfer, never spending.
+// A goal's balance = what was already saved before it was tracked (opening) + every transfer in - every transfer out.
+// A month only sees the transfers dated in it, so a transfer counts once: in the goal's balance and in that month's spendable money.
+export const goalMoves = g => Array.isArray(g?.moves) ? g.moves : [];
+export const goalBalance = g => Math.round((+g?.opening || 0) + sum(goalMoves(g).map(m => +m.a || 0)));
+export const savingsTotal = goals => sum(Object.values(goals || {}).map(goalBalance));
+export function transfersIn(goals, mk) {
+  const list = Object.entries(goals || {}).flatMap(([gid, g]) => goalMoves(g).filter(m => m.date && monthKey(m.date) === mk).map(m => ({ ...m, gid })));
+  return { list, toSavings: sum(list.filter(m => m.a > 0).map(m => m.a)), fromSavings: sum(list.filter(m => m.a < 0).map(m => -m.a)) };
+}
+/** Add a transfer to a goal. Positive moves money into the goal, negative takes it out. The id makes a repeat of the same transfer a no-op. */
+export function addMove(g, move) {
+  g.moves = goalMoves(g);
+  if (g.moves.some(m => m.id === move.id)) return false;
+  if (move.a < 0 && goalBalance(g) + move.a < 0) throw new Error('more than the goal holds');
+  g.moves.push(move); return true;
+}
+
 /** Everything about one month's money. */
 export function monthMoney(S, mk, depth = 0) {
   const { months, days } = S, debts = S.settings?.debts || [];
@@ -26,7 +44,7 @@ export function monthMoney(S, mk, depth = 0) {
   const total = income + carry, spends = spendsIn(days, mk), spent = sum(spends.map(x => x.a));
   const paid = months[mk]?.paid || {}, due = debtsDue(debts, mk);
   const paidOwn = sum(due.filter(d => paid[d.id] === 'own').map(monthly));
-  const saved = sum(Object.values(months[mk]?.toGoals || {}));
+  const tr = transfersIn(S.goals, mk), toSavings = tr.toSavings, fromSavings = tr.fromSavings, saved = toSavings - fromSavings;
   const unpaid = due.filter(d => !paid[d.id]);
   const owed = sum(unpaid.map(monthly));
   const expected = total - paidOwn - spent - saved;
@@ -34,8 +52,9 @@ export function monthMoney(S, mk, depth = 0) {
   const last = reports[0] || null;
   // Spends count against the report when they came after it: a later day, or the same day at a later time.
   const after = x => x.date > last.date || (x.date === last.date && (x.t || 0) > (last.moneyLeftAt || 0));
-  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) : null;
-  return { mk, income, carry, total, spends, spent, paidOwn, saved, unpaid, owed, expected, last, left, gap: left != null ? expected - left : null };
+  // Transfers to or from savings after the report move money in or out of what's spendable, just like spends.
+  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) - sum(tr.list.filter(after).map(m => m.a)) : null;
+  return { mk, income, carry, total, spends, spent, paidOwn, saved, toSavings, fromSavings, transfers: tr.list, unpaid, owed, expected, last, left, gap: left != null ? expected - left : null };
 }
 
 /** The money-left figure shown everywhere: the actual one when you've reported, else the expected one, labelled as such. */
@@ -67,7 +86,7 @@ export function debtStatus(S, d, mk) {
   return { history, monthsLeft, remaining, monthly: monthly(d), done: monthsLeft === 0, paidThisMonth: S.months[mk]?.paid?.[d.id] || null };
 }
 
-export function goalPlan(g, T) { const left = Math.max(0, (+g.target || 0) - (+g.saved || 0)); const months = g.date ? Math.max(1, Math.ceil(diffDays(T, g.date) / 30.44)) : null; return { left, pc: g.target ? Math.min(1, (g.saved || 0) / g.target) : 0, perMonth: months ? left / months : null, months }; }
+export function goalPlan(g, T) { const bal = goalBalance(g), left = Math.max(0, (+g.target || 0) - bal); const months = g.date ? Math.max(1, Math.ceil(diffDays(T, g.date) / 30.44)) : null; return { left, pc: g.target ? Math.min(1, bal / g.target) : 0, balance: bal, perMonth: months ? left / months : null, months }; }
 
 export function iceTotals(ice) { const xs = Object.values(ice); const waiting = xs.filter(x => x.status === 'wait'); return { waiting: waiting.length, waitingValue: sum(waiting.map(x => x.price)), savedByDropping: sum(xs.filter(x => x.status === 'dropped').map(x => x.price)), bought: sum(xs.filter(x => x.status === 'bought').map(x => x.price)) }; }
 

@@ -42,7 +42,8 @@ ol.steps.vertical { flex-direction: column; text-align: start; } ol.steps.vertic
 .money-hero { background: linear-gradient(135deg, #92400E 0%, #D97706 55%, #F59E0B 100%); box-shadow: 0 20px 40px -20px rgba(217, 119, 6, .6); }
 .cur { font-size: .42em; font-weight: 700; opacity: .85; margin-inline-start: 4px; }
 .hero-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; } .hero-kv div { background: rgba(255,255,255,.14); border-radius: 14px; padding: 10px; } .hero-kv span { display: block; font-size: 11px; opacity: .9; } .hero-kv b { font: 700 16px/1.2 var(--font-head); font-variant-numeric: tabular-nums; }
-@media (max-width: 380px) { .hero-kv { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 380px) { .hero-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hero-kv + .hero-kv { margin-top: 8px; }
 .chip.on-dark, .hero .chip.on-dark { background: rgba(255,255,255,.2); color: #fff; } .btn.on-dark { background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.35); } .btn.on-dark:hover { background: rgba(255,255,255,.28); }
 .goal { padding: 12px 0; border-bottom: 1px solid var(--line); } .goal:last-child { border-bottom: 0; } .goal .t { font-weight: 600; } .goal .meta { font-size: var(--t-xs); color: var(--ink-2); }
 
