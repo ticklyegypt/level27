@@ -39,7 +39,7 @@ ol.steps.vertical { flex-direction: column; text-align: start; } ol.steps.vertic
 .exercise details { margin-top: 4px; } .exercise summary { color: var(--blue); font-weight: 600; } details.warm { margin: 8px 0; } details.warm ul { margin: 6px 0 0; padding-inline-start: 20px; }
 
 /* money */
-.money-hero { background: linear-gradient(135deg, #92400E 0%, #D97706 55%, #F59E0B 100%); box-shadow: 0 20px 40px -20px rgba(217, 119, 6, .6); }
+.money-hero { background: linear-gradient(135deg, #78350F 0%, #9A3412 50%, #C2410C 100%); box-shadow: 0 20px 40px -20px rgba(217, 119, 6, .6); }
 .cur { font-size: .42em; font-weight: 700; opacity: .85; margin-inline-start: 4px; }
 .hero-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; } .hero-kv div { background: rgba(255,255,255,.14); border-radius: 14px; padding: 10px; } .hero-kv span { display: block; font-size: 11px; opacity: .9; } .hero-kv b { font: 700 16px/1.2 var(--font-head); font-variant-numeric: tabular-nums; }
 @media (max-width: 380px) { .hero-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -91,3 +91,7 @@ main:focus, main:focus-visible { box-shadow: none; outline: none; }
 
 /* player card: label over number, so every area tile lines up */
 .player .areas .row { flex-direction: column; align-items: flex-start; gap: 2px; } .player .areas .row > span { white-space: nowrap; }
+
+/* contrast: tiles, chips and buttons on the money hero sit on a darker layer so white text stays above 4.5:1 */
+.money-hero .hero-kv div, .money-hero .chip.on-dark, .money-hero .btn.on-dark { background: rgba(0,0,0,.22); } .money-hero .btn.on-dark:hover { background: rgba(0,0,0,.3); } .money-hero .hero-kv span, .money-hero [style*="opacity"] { opacity: 1 !important; }
+.set { color: var(--body-ink); border-color: var(--body-ink); }

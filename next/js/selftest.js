@@ -54,6 +54,18 @@ export async function runInteractionTests(frame, log) {
   await test('Offline: changes wait, then send when back online', async () => { const st = w.L27_TEST; st.setNet('offline'); await click('[data-act=water][data-n="1"]'); ok(st.sync.state === 'offline' && st.sync.queued >= 1 && /Offline/.test($('.sync').textContent)); ok(/You're offline/.test($('#main').textContent), 'no offline banner'); st.setNet('online'); await wait(1500); ok(st.sync.state === 'saved' && st.sync.queued === 0); });
   await test('Sync error shows the reason and a way to send again', async () => { const st = w.L27_TEST; st.setNet('error'); await click('[data-act=water][data-n="2"]'); ok(/Some changes are not in your account yet/.test($('#main').textContent) && $('[data-act=sync-retry]')); await click('[data-act=sync-retry]'); await wait(1500); ok(st.sync.state === 'saved'); });
   await test('Backup: a real backup passes the check, a wrong file is refused', async () => { const st = w.L27_TEST; const r = st.checkBackup(st.exportDemo()); ok(r.ok && r.counts.days > 60); ok(!st.checkBackup('{"hello":1}').ok && !st.checkBackup('not json').ok); });
+  await test('Keyboard: a card opens with Enter, Tab stays inside the sheet, Escape closes it and focus goes back', async () => {
+    await go('#/today'); const c = $('[data-open][role=button]'); ok(c, 'no card'); c.focus(); c.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(300);
+    const sh = $('#sheets .sheet'); ok(sh, 'Enter did not open the card');
+    const f = [...sh.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null);
+    f.at(-1).focus(); f.at(-1).dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); ok(w.document.activeElement === f[0], 'Tab left the sheet');
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(200); ok(!$('#sheets').innerHTML, 'Escape did not close'); ok(w.document.activeElement === c, 'focus did not go back'); });
+  await test('Keyboard: every control on every screen is a real button, link or field, with a name', async () => {
+    const bad = [];
+    for (const h of ['#/today', '#/plan/today', '#/plan/week', '#/plan/inbox', '#/plan/projects', '#/plan/month', '#/body', '#/money', '#/you', '#/you/career', '#/system']) { await go(h);
+      for (const el of $$('[data-act],[data-open]')) { const native = el.matches('button,a[href],input,select,textarea') || (el.getAttribute('tabindex') === '0' && el.getAttribute('role')); if (!native) bad.push(h + ' ' + (el.dataset.act || el.dataset.open)); }
+      if ($$('[tabindex]').some(e => +e.getAttribute('tabindex') > 0)) bad.push(h + ' tab order changed'); }
+    ok(!bad.length, bad.slice(0, 3).join(', ')); });
   await test('Isolation: nothing outside the demo key and the preview\'s own file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   w.localStorage.removeItem(KEY); w.location.reload();
   return results;
