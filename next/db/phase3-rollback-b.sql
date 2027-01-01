@@ -7,3 +7,4 @@ grant insert on public.l27_ops to authenticated;
 grant insert on public.l27_conflicts to authenticated;
 create policy "own docs delete" on public.l27_docs for delete using (auth.uid() = user_id);
 -- The link to auth.users stays "on delete restrict" on purpose: deleting the account must never delete the data.
+delete from public.l27_schema where version = 'v2-part-b';

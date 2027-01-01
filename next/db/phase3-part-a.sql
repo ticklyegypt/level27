@@ -190,3 +190,16 @@ create table if not exists public.l27_link_fails (
 create index if not exists l27_link_fails_at on public.l27_link_fails (at);
 alter table public.l27_link_fails enable row level security;
 -- No policies: only the server function reads and writes it.
+
+-- A10. Database version log, so the app can check which parts are in place before it syncs.
+create table if not exists public.l27_schema (
+  version text primary key,
+  applied_at timestamptz not null default now(),
+  note text
+);
+alter table public.l27_schema enable row level security;
+drop policy if exists "signed-in read schema" on public.l27_schema;
+create policy "signed-in read schema" on public.l27_schema for select to authenticated using (true);
+revoke insert, update, delete on public.l27_schema from anon, authenticated;
+insert into public.l27_schema (version, note) values ('v2-part-a', 'Versions, change log, conflicts, backups, atomic save, device codes')
+  on conflict (version) do nothing;

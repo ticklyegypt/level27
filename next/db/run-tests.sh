@@ -16,6 +16,8 @@ $P -f /tmp/pgt/env.sql >/dev/null 2>&1  # the two roles exist once per server, s
 echo "== Part A on the V1 schema"
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partA.sql 2>&1); check "Part A runs with no error" '^$' "$(echo "$out" | grep -i error)"
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partA.sql 2>&1); check "Part A can run twice" '^$' "$(echo "$out" | grep -i error)"
+check "The database version is recorded once, even after two runs" '^1$' "$($P -c "select count(*) from l27_schema where version='v2-part-a'")"
+check "Devices can read the database version but not change it" '^1 permission denied' "$(echo $(as $A "select count(*) from l27_schema") $(as $A "delete from l27_schema" | grep -o 'permission denied'))"
 check "Existing rows kept, version 1, server order filled" '^3\|3\|3$' "$($P -c "select count(*), count(*) filter (where rev = 1), count(server_seq) from l27_docs")"
 
 echo "== V1 still works after Part A"
@@ -90,6 +92,7 @@ check "A conflict is still saved after launch" '^conflict\|4\|' "$(as $A "select
 check "Devices can't add to the change log by hand" 'permission denied' "$(as $A "insert into l27_ops (op_id,col,id,rev) values (gen_random_uuid(),'tasks','t1',9)")"
 check "You can still mark a conflict as sorted" '^server$' "$(as $A "update l27_conflicts set resolution='server', resolved_at=now() where op_id='88888888-8888-8888-8888-888888888888' returning resolution")"
 check "Deleting the account no longer deletes its data" 'violates foreign key|restrict' "$($P -c "delete from auth.users where id='$A'" 2>&1)"
+check "Part B is recorded in the database version log" '^v2-part-a,v2-part-b$' "$(as $A "select string_agg(version, ',' order by version) from l27_schema")"
 check "V1 reads still work after launch" '^[0-9]+$' "$(as $A "select count(*) from l27_docs")"
 
 echo "== Pull changes by server order"
@@ -98,5 +101,6 @@ echo "== Rollback of Part B"
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/rollbackB.sql 2>&1); check "Rollback runs with no error" '^$' "$(echo "$out" | grep -i error)"
 check "After rollback a V1-style save works again" '^$' "$(as $A "insert into l27_docs (user_id,col,id,data,updated_at) values ('$A','tasks','t1','{\"title\":\"V1 again\"}',now()) on conflict (user_id,col,id) do update set data=excluded.data, updated_at=excluded.updated_at" | grep -i error)"
 check "After rollback no record was lost" '^t$' "$(as $A "select count(*) >= 5 from l27_docs")"
+check "After rollback the version log shows Part A only" '^v2-part-a$' "$(as $A "select string_agg(version, ',') from l27_schema")"
 check "After rollback deleting the account still doesn't delete data" 'violates foreign key|restrict' "$($P -c "delete from auth.users where id='$A'" 2>&1)"
 echo "$pass passed, $fail failed"
