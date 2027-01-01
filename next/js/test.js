@@ -1,6 +1,7 @@
 // Layout test: loads the preview at four widths and checks that nothing is wider than the screen
 // and that every button and field has a name. Same origin, so it reads the frames directly.
-const W = [360, 390, 768, 1280], box = document.getElementById('frames'), out = document.getElementById('out'), sel = document.getElementById('route');
+const AUTO = new URLSearchParams(location.search).has('it');
+const W = AUTO ? [1280] : [360, 390, 768, 1280], box = document.getElementById('frames'), out = document.getElementById('out'), sel = document.getElementById('route');
 box.innerHTML = W.map(w => `<div class="f"><b>${w} px</b><iframe style="width:${w}px" title="Preview at ${w} pixels"></iframe></div>`).join('');
 const frames = [...box.querySelectorAll('iframe')];
 const errors = [];
@@ -19,6 +20,9 @@ async function show(route) { frames.forEach(f => { if (!f.src) f.src = 'index.ht
 function report(rows, route) { const bad = rows.filter(r => r.probs.length); out.className = bad.length ? 'bad' : 'good'; out.textContent = bad.length ? `${route}: ${bad.map(r => `${r.w}px: ${r.probs.join('; ')}`).join(' | ')}` : `${route}: no problems at 360, 390, 768 and 1280 px`; return bad; }
 sel.onchange = async () => report(await show(sel.value), sel.value);
 document.getElementById('all').onclick = async () => { const res = []; for (const o of sel.options) { const rows = await show(o.value); res.push([o.value, rows.filter(r => r.probs.length)]); } const bad = res.filter(r => r[1].length); out.className = bad.length ? 'bad' : 'good'; out.textContent = bad.length ? bad.map(([r, b]) => `${r}: ${b.map(x => `${x.w}px: ${x.probs.join('; ')}`).join(' | ')}`).join(' || ') : `All ${res.length} screens pass at 360, 390, 768 and 1280 px`; window.RESULT = out.textContent; };
-frames.forEach(f => f.src = 'index.html' + sel.value); setTimeout(async () => report(frames.map((f, i) => ({ w: W[i], probs: check(f) })), sel.value), 1500);
+frames.forEach(f => f.src = 'index.html' + sel.value);
+if (!AUTO) setTimeout(async () => report(frames.map((f, i) => ({ w: W[i], probs: check(f) })), sel.value), 1500);
 
-document.getElementById('it').onclick = async () => { const { runInteractionTests } = await import('./selftest.js'); const ol = document.getElementById('itout'); const show = rs => { ol.innerHTML = rs.map(([p, n]) => `<li class="${p ? 'good' : 'bad'}">${p ? 'Pass' : 'FAIL'}: ${n.replace(/</g, '&lt;')}</li>`).join(''); }; const rs = await runInteractionTests(frames[3], show); const f = rs.filter(r => !r[0]).length; out.className = f ? 'bad' : 'good'; out.textContent = `Interaction tests: ${rs.length - f} of ${rs.length} pass`; window.IT = out.textContent; };
+document.getElementById('it').onclick = async () => { const { runInteractionTests } = await import('./selftest.js'); const ol = document.getElementById('itout'); const show = rs => { ol.innerHTML = rs.map(([p, n]) => `<li class="${p ? 'good' : 'bad'}">${p ? 'Pass' : 'FAIL'}: ${n.replace(/</g, '&lt;')}</li>`).join(''); }; const rs = await runInteractionTests(frames.at(-1), show); const f = rs.filter(r => !r[0]).length; out.className = f ? 'bad' : 'good'; out.textContent = `Interaction tests: ${rs.length - f} of ${rs.length} pass`; window.IT = out.textContent; };
+
+if (AUTO) setTimeout(async () => { await document.getElementById('it').onclick(); box.style.display = 'none'; }, 1500);
