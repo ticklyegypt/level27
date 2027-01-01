@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+globalThis.addEventListener=()=>{};
+globalThis.location={hash:'#/you'};
+globalThis.document={addEventListener(){},querySelector(){return null},querySelectorAll(){return []}};
+const {seed}=await import('../../js/demo/seed.js');
+const {render,badges}=await import('../../js/screens/you.js');
+const {today}=await import('../../js/core/time.js');
+const s=seed();
+for(const rest of [[],['career'],['explore'],['field','erp'],['compare'],['tracker'],['timeline'],['weekly'],['monthly'],['path']])test('You route: '+(rest.join('/')||'home'),()=>{const h=render(s,{name:'you',rest});assert.ok(h.length>500);assert.doesNotMatch(h,/undefined|NaN|\[object Object\]/);});
+test('twenty badges, previous demo badge labels retained',()=>{const b=badges(s,today());assert.equal(b.length,20);assert.ok(b.every(x=>x.pc>=0&&x.pc<=1));assert.ok(b.some(x=>x.n==='Learner'));});
+test('user entered HTML never rendered as an element',()=>{const x=structuredClone(s);x.careerPrep={erp:{evidence:'<img onerror=alert(1)>',rating:3}};assert.ok(render(x,{rest:['compare']}).includes('&lt;img onerror=alert(1)&gt;'));assert.doesNotMatch(render(x,{rest:['compare']}),/<img onerror/);});

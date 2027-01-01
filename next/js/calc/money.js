@@ -48,7 +48,9 @@ export function monthMoney(S, mk, depth = 0) {
   const extras = incomesIn(days, mk), extra = sum(extras.map(x => x.a));
   const total = income + carry + extra, spends = spendsIn(days, mk), spent = sum(spends.map(x => x.a));
   const paid = months[mk]?.paid || {}, due = debtsDue(debts, mk);
-  const paidOwn = sum(due.filter(d => paid[d.id] === 'own').map(monthly));
+  const details = months[mk]?.paidDetails || {};
+  const paidRows = Object.entries(paid).filter(([,how])=>how==='own').map(([id])=>({id,a:details[id]?.a ?? monthly(debts.find(d=>d.id===id)||{}),date:details[id]?.date,t:details[id]?.t}));
+  const paidOwn = sum(paidRows.map(x=>x.a));
   const tr = transfersIn(S.goals, mk), toSavings = tr.toSavings, fromSavings = tr.fromSavings, saved = toSavings - fromSavings;
   const unpaid = due.filter(d => !paid[d.id]);
   const owed = sum(unpaid.map(monthly));
@@ -59,7 +61,7 @@ export function monthMoney(S, mk, depth = 0) {
   const after = x => x.date > last.date || (x.date === last.date && (x.t || 0) > (last.moneyLeftAt || 0));
   // Transfers to or from savings after the report move money in or out of what's spendable, just like spends.
   // Money that came in after the report adds to it.
-  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) - sum(tr.list.filter(after).map(m => m.a)) + sum(extras.filter(after).map(x => x.a)) : null;
+  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) - sum(tr.list.filter(after).map(m => m.a)) + sum(extras.filter(after).map(x => x.a)) - sum(paidRows.filter(x=>x.date&&after(x)).map(x=>x.a)) : null;
   return { mk, income, carry, extra, extras, total, spends, spent, paidOwn, saved, toSavings, fromSavings, transfers: tr.list, unpaid, owed, expected, last, left, gap: left != null ? expected - left : null };
 }
 

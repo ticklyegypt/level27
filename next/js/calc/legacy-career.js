@@ -1,0 +1,22 @@
+// Original user-owned four-track career path and step indices, preserved for existing settings.path records.
+export const TRACKS={
+ ops:{n:'Operations and project management',fit:'Good if you like running teams, plans and daily work.',c:['PMI KICKOFF, project basics in under an hour','https://www.pmi.org/kickoff'],
+  steps:['Finish PMI KICKOFF and write down 3 things you will use at work','Write one project plan for something real: goal, steps, dates, risks','Learn the 5 project phases and map your plan onto them','Track one week of work in a simple board: to do, doing, done','Learn how to write a short weekly status report, then write one','Read 3 job posts for operations or project roles and list the skills they ask for','Pick the 2 skills you lack most and learn one of them this week','Write a one-page case study of a project you ran, with numbers']},
+ data:{n:'Data and business analysis',fit:'Good if you like Excel, numbers and finding answers in data.',c:['Microsoft Learn, Get started with Power BI','https://learn.microsoft.com/training/paths/get-started-power-bi'],
+  steps:['Finish the first 2 modules of Get started with Power BI','Install Power BI Desktop (free) and load one Excel sheet into it','Build one chart that answers a real question from your own numbers','Learn what a data model is and link two tables','Build a one-page dashboard with 3 charts and a title that states the finding','Read 3 job posts for data analyst roles and list the skills they ask for','Learn the basics of SQL: select, where, group by','Publish a short case study of your dashboard: question, data, answer']},
+ finance:{n:'Finance and banking operations',fit:'Good if you like money flows, accuracy and daily closing.',c:['Coursera, Financial Markets by Yale','https://www.coursera.org/learn/financial-markets-global'],
+  steps:['Watch week 1 of Financial Markets and note 5 new words','Explain in your own words how a bank makes money','Learn how a cash flow statement works, using one real company report','Build a monthly budget model in Excel for a small business','Watch week 2 of Financial Markets','Read 3 job posts in banking or finance operations and list the skills they ask for','Learn what a reconciliation is and do one on your own spending','Write a one-page summary of what you do well with money and numbers']},
+ product:{n:'Building digital products',fit:'Good if you like making apps, websites and tools.',c:['freeCodeCamp, Responsive Web Design (free)','https://www.freecodecamp.org/'],
+  steps:['Finish the first 3 lessons of Responsive Web Design','Write down one problem a small business near you has','Sketch on paper a simple app that solves it: 3 screens','Build the first screen as a web page','Show it to one person and write down what confused them','Read 3 job posts for product or no-code roles and list the skills they ask for','Learn how to write a short product brief, then write one','Publish your project and write how you built it']}};
+export const PATH_END=['Update your CV with what you learned and built','Make a list of 10 companies you would like to work for','Write a short LinkedIn post about your project','Apply to 3 jobs and ask one person for a referral'];
+
+export function pathSteps(id){return TRACKS[id]?[...TRACKS[id].steps,...PATH_END]:[];}
+export function pathState(S){const p=S.settings.path||{};return {...p,rate:p.rate||{},track:TRACKS[p.track]?p.track:null,done:Array.isArray(p.done)?p.done:[],history:p.history||{},awards:p.awards||{}};}
+export function selectTrack(S,id){if(!TRACKS[id])return false;const p=pathState(S);if(p.track===id)return true;if(p.track)p.history[p.track]=[...p.done];p.track=id;p.done=[...(p.history[id]||[])];S.settings.path=p;return true;}
+export function changePathStep(S,i,date){
+ const p=pathState(S);if(!pathSteps(p.track)[i])return false;const k=p.track+':'+i;const done=new Set(p.done);const was=done.has(i);
+ // Imported completions have no known award day; never subtract or re-award unknown historical points.
+ if(was){done.delete(i);const award=p.awards[k];if(typeof award==='string'){const d=S.days[award];if(d?.xp)d.xp.career=Math.max(0,(d.xp.career||0)-20);delete p.awards[k];}else p.awards[k]='legacy';}
+ else{done.add(i);if(!(k in p.awards)){const d=S.days[date]||={date,xp:{},prayers:[],spends:[],habits:{},water:0};(d.xp||={}).career=(d.xp.career||0)+20;p.awards[k]=date;}}
+ p.done=[...done].sort((a,b)=>a-b);S.settings.path=p;return true;
+}

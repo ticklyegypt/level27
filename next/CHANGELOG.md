@@ -144,3 +144,10 @@ The V2 preview lives only in /next. The live app at the root is not changed by a
 - Reminders show only while the app is open. Push reminders come with a later phase.
 - The preview's account is a stand-in inside the browser. It never reaches the real account.
 - The launch blockers in LAUNCH-BLOCKERS.md are still open.
+
+## Phase 7 — review branch (Jan 1, 2027)
+- Generic six-field career preparation with optional schedule, ratings, notes, comparison and explicitly linked Plan tasks; original four-track path retained.
+- Career criteria, learner/editor, certificate and portfolio tracker, job applications, CV checklist and editable timeline.
+- Weekly/monthly reports and local JSON export; 20 descriptive badges.
+- Approved Money refinements: two-day possible-duplicate window, payment wording, optional income classification, paid amount/date snapshots and repeat guards.
+- 24 focused local tests and 12 inherited pure Money checks passed. Browser, full store regression and production validation pending. See docs/phase7-report.md.

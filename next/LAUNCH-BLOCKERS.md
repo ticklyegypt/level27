@@ -29,3 +29,6 @@ Status on Jan 1, 2027 (after Phase 6): all five open. Phases 5 and 6 made no dat
 - Health Connect.
 - Direct wearable sync.
 - AI coaching.
+
+## Phase 7 review branch (not merged)
+Original five open blockers unchanged. Before approval, run full browser interactions, all 28 route layout checks and full IndexedDB suite in a supported environment. Added career prep record/backup/restore and concurrent edits of career entries, plus real redacted CSV and concurrent Money edits to Phase 10 testing. No production data touched.
