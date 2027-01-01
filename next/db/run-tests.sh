@@ -1,6 +1,7 @@
 #!/bin/bash
 # Needs a local Postgres 16 started on socket /tmp/pgt, port 55432. Files are read from /tmp/pgt: copy this folder there first.
 # Runs the Phase 3 SQL and the security, sync and V1-compatibility checks on a throwaway local Postgres (fake data only).
+DB=$(cd "$(dirname "$0")" && pwd)
 P="psql -h /tmp/pgt -p 55432 -U postgres -d l27test -X -q -t -A"
 A=aaaaaaaa-0000-0000-0000-000000000001; B=bbbbbbbb-0000-0000-0000-000000000002
 pass=0; fail=0
@@ -16,8 +17,8 @@ $P -f /tmp/pgt/env.sql >/dev/null 2>&1  # the two roles exist once per server, s
 
 echo "== Part A on the V1 schema"
 $P -c "update l27_docs set updated_at = '2026-12-31 10:00+00'" >/dev/null
-out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partA.sql 2>&1); check "Part A runs with no error" '^$' "$(echo "$out" | grep -i error)"
-out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partA.sql 2>&1); check "Part A can run twice" '^$' "$(echo "$out" | grep -i error)"
+out=$($P -v ON_ERROR_STOP=1 -f $DB/phase3-part-a.sql 2>&1); check "Part A runs with no error" '^$' "$(echo "$out" | grep -i error)"
+out=$($P -v ON_ERROR_STOP=1 -f $DB/phase3-part-a.sql 2>&1); check "Part A can run twice" '^$' "$(echo "$out" | grep -i error)"
 check "The database version is recorded once, even after two runs" '^1$' "$($P -c "select count(*) from l27_schema where version='v2-part-a'")"
 check "Devices can read the database version but not change it" '^1 permission denied' "$(echo $(as $A "select count(*) from l27_schema") $(as $A "delete from l27_schema" | grep -o 'permission denied'))"
 check "Part A leaves every record's data and last-changed time as it was" '^3$' "$($P -c "select count(*) from l27_docs where updated_at = '2026-12-31 10:00+00'")"
@@ -125,7 +126,8 @@ check "You can read and export your history backups" '^1$' "$(as $A "select coun
 check "B can't read A's history" '^0$' "$(as $B "select count(*) from l27_backups where kind='history'")"
 
 echo "== Part B (launch)"
-out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partB.sql 2>&1); check "Part B runs with no error" '^$' "$(echo "$out" | grep -i error)"
+$P -c "select l27_backup_make('$A','before-change')" >/dev/null  # Part B now refuses to run without a fresh backup
+out=$($P -v ON_ERROR_STOP=1 -f $DB/phase3-part-b.sql 2>&1); check "Part B runs with no error" '^$' "$(echo "$out" | grep -i error)"
 check "V1-style save refused" 'read-only|permission denied' "$(as $A "insert into l27_docs (user_id,col,id,data,updated_at) values ('$A','tasks','t1','{\"title\":\"V1 after launch\"}',now()) on conflict (user_id,col,id) do update set data=excluded.data, updated_at=excluded.updated_at")"
 check "V1-style new record refused" 'read-only|permission denied' "$(as $A "insert into l27_docs (user_id,col,id,data) values ('$A','tasks','t8','{}')")"
 check "V1-style delete does nothing" '^1$' "$(as $A "delete from l27_docs where id='t1'" >/dev/null; as $A "select count(*) from l27_docs where id='t1'")"
@@ -147,13 +149,13 @@ check "V1 reads still work after launch" '^[0-9]+$' "$(as $A "select count(*) fr
 echo "== Pull changes by server order"
 check "Changes since a point come back in order" '^t1,t7$' "$(as $A "select string_agg(id, ',' order by server_seq) from l27_docs where server_seq > (select max(server_seq) from l27_docs where id='g1')")"
 echo "== Rollback of Part B"
-out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/rollbackB.sql 2>&1); check "Rollback runs with no error" '^$' "$(echo "$out" | grep -i error)"
+out=$($P -v ON_ERROR_STOP=1 -f $DB/phase3-rollback-b.sql 2>&1); check "Rollback runs with no error" '^$' "$(echo "$out" | grep -i error)"
 check "After rollback a V1-style save works again" '^$' "$(as $A "insert into l27_docs (user_id,col,id,data,updated_at) values ('$A','tasks','t1','{\"title\":\"V1 again\"}',now()) on conflict (user_id,col,id) do update set data=excluded.data, updated_at=excluded.updated_at" | grep -i error)"
 check "After rollback no record was lost" '^t$' "$(as $A "select count(*) >= 5 from l27_docs")"
 check "After rollback the version log shows Part A only" '^v2-part-a$' "$(as $A "select string_agg(version, ',') from l27_schema")"
 check "After rollback deleting the account still doesn't delete data" 'violates foreign key|restrict' "$($P -c "delete from auth.users where id='$A'" 2>&1)"
 echo "== Rollback of Part A"
-out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/rollbackA.sql 2>&1); check "Rollback A runs with no error" '^$' "$(echo "$out" | grep -i error)"
+out=$($P -v ON_ERROR_STOP=1 -f $DB/phase3-rollback-a.sql 2>&1); check "Rollback A runs with no error" '^$' "$(echo "$out" | grep -i error)"
 check "After rollback A the nightly backup job is gone" 'does not exist' "$($P -c "select l27_backup_nightly()" 2>&1)"
 check "After rollback A a V1-style save works" '^$' "$(as $A "insert into l27_docs (user_id,col,id,data,updated_at) values ('$A','tasks','t1','{\"title\":\"V1 only\"}',now()) on conflict (user_id,col,id) do update set data=excluded.data, updated_at=excluded.updated_at" | grep -i error)"
 check "After rollback A every record, backup and conflict is still there" '^t t t$' "$(echo $(as $A "select count(*) >= 5 from l27_docs") $(as $A "select count(*) >= 31 from l27_backups") $(as $A "select count(*) >= 2 from l27_conflicts"))"
