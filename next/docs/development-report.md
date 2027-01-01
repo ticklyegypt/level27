@@ -1,6 +1,6 @@
 # Level 27 development report
 
-Kept up to date during continuous development. Last update: **Jan 1, 2027, late evening (Cairo)**.
+Kept up to date during continuous development. Last update: **Jan 2, 2027, about 1 AM (Cairo)**.
 
 Nothing was merged to `main`, nothing was deployed, and the production database, sign-in settings and your
 records were not touched. All work used synthetic data. The live app (V2 on `main`) was not changed.
@@ -13,6 +13,28 @@ records were not touched. All work used synthetic data. The live app (V2 on `mai
 | `claude/v4-ecosystem` | Connections hub; read-only Google Calendar gateway; CSV, Excel and PDF statement import; encrypted Drive backup client; Android companion source with widget | **Preview only.** Nothing connected |
 
 Each branch is built on the one before, so V4 includes V3 and V2's work.
+
+## Previews (live since Jan 2, about 12:50 AM Cairo)
+Cloudflare Pages project `level27-preview`, free plan. Each preview is the demo with sample data: no sign-in, every
+network call blocked, no search indexing. The build refuses to run if any file mentions the Supabase project.
+- Landing page: https://level27-preview.pages.dev/
+- V2: https://claude-v2-stabilization.level27-preview.pages.dev/
+- V3: https://claude-v3-intelligence.level27-preview.pages.dev/
+- V4: https://claude-v4-ecosystem.level27-preview.pages.dev/
+- Test page on each: add `/next/test` (layout at 5 widths and the interaction tests)
+
+## Real-browser results (Chromium, on the previews)
+| Branch | Layout, 360 to 1600 px | Interaction tests |
+|---|---|---|
+| V2 | 28 of 28 screens | 70 of 70 |
+| V3 | 29 of 29 screens | 74 of 74 |
+| V4 | 30 of 30 screens | 77 of 77 |
+
+Found and fixed during these runs:
+- **Today showed "Long day" twice** on long days (the day type already says it). Fixed on V2, so it reaches the live app with the V2 merge.
+- **Tests depended on the clock.** After midnight on a Saturday, Today rightly shows fewer ideas and no Friday check-in, so 11 tests failed. The tests now pin a Friday at noon in the demo only (the account page never reads it).
+- **Demo reset kept the sample connections** in V4. Fixed.
+- The preview blocked its own test page's frames. Fixed (same-site frames only).
 
 ## New since the overnight report
 **V2**
@@ -39,13 +61,13 @@ Each branch is built on the one before, so V4 includes V3 and V2's work.
 | Device linking on the stand-in database | all pass | 7 of 7 |
 | Calendar connections table rules on the stand-in | all pass | 5 of 5 checks |
 | Headless screen runner (jsdom) | all screen tests | 56 of 76; the 20 misses are page reloads and layout that jsdom can't do |
-| Layout of branch screens in a real browser | 28 screens × 5 widths | **Not run:** needs the preview site (your step 1) |
+| Layout and interaction tests in a real browser | all pass | V2 70/70, V3 74/74, V4 77/77; every screen passes at 5 widths |
 
 ## Your checklist
 Each step is free. None is needed for the live app to keep working. I've done everything up to these points.
 
 **Previews (to review V2–V4 on a phone)**
-1. **Cloudflare Pages project** for `ticklyegypt/level27`, free plan: build command `node preview/build.mjs`, output `preview-dist`, branch previews on. Instructions: `preview/README.md`. Then send me the preview links, and I'll run the layout checks there.
+1. ~~Cloudflare Pages project~~ **Done Jan 2.** Connected through the Cloudflare connector; previews are live (links above).
 2. *(Optional, for V3's AI answers)* **Workers AI Worker** on your Cloudflare free plan: create the KV namespace, deploy `worker/ai`, then set `PREVIEW_AI_URL` in the Pages settings. Instructions: `worker/ai/README.md`. Don't add a payment method, so the free limit stays a hard stop.
 
 **V2 account features (each needs your yes before I'd touch production)**
