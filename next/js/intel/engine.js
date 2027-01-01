@@ -21,10 +21,14 @@ export function periodFor(kind, T) {
     case 'last_week': return { kind, from: addDays(ws, -7), to: addDays(ws, -1), label: 'last week' };
     case 'next_week': return { kind, from: addDays(ws, 7), to: addDays(ws, 13), label: 'next week' };
     case 'last_month': return { kind, from: pm + '-01', to: pm + '-' + String(daysInMonth(pm)).padStart(2, '0'), label: monthName(pm) };
+    case 'this_year': return { kind, from: T.slice(0, 4) + '-01-01', to: T, label: T.slice(0, 4) + ' so far' };
+    case 'last_year': { const y = String(+T.slice(0, 4) - 1); return { kind, from: y + '-01-01', to: y + '-12-31', label: y }; }
     default: return { kind: 'this_month', from: mk + '-01', to: T, label: monthName(mk) + ' so far' };
   }
 }
 export function periodFromText(q, fallback) {
+  if (/\blast year\b|previous year/.test(q)) return 'last_year';
+  if (/\bthis year\b|\byear\b|\bannual\b|\byearly\b/.test(q)) return 'this_year';
   if (/\blast month\b|previous month/.test(q)) return 'last_month';
   if (/\bnext week\b|coming week/.test(q)) return 'next_week';
   if (/\blast week\b|previous week/.test(q)) return 'last_week';
@@ -41,6 +45,8 @@ const INTENTS = [
   ['medical', /\b(sleep\w*|slept|step count|my steps|walk\w*|workouts?|exercis\w*|heart|pod|puffs?|nicotine|weight|diagnos\w*|symptom\w*|disease|illness|medicin\w*|medication|dose|dosage|pills?|injur\w*|pain|sick|fat|fatter|overweight|skinny|ugly|my (body|weight|looks?|appearance)|lose weight|gain weight|bmi|calories|diet|supplement\w*|steroid\w*|heart rate|blood)\b/],
   ['transaction', /^\s*(please |can you |could you |go ahead and |i want you to )?(pay|transfer|send|wire|move|withdraw|deposit|buy|order|invest|settle)\b/],
   ['draft_week', /\b(draft|plan|suggest|make|prepare)\b.*\b(priorit\w*|week|schedule)\b|\bnext week'?s? priorit/],
+  ['search', /^\s*(find|search( for)?|look (for|up)|show me (everything|all|what) (about|on|with))\b|\bwhere did i (write|put|note|mention)\b|\bmention(s|ed)? of\b/],
+  ['prioritize', /\b(what should i (do|work on|start|focus on|tackle)( first| next| today)?|what('s| is) (most important|next)|(help me )?prioriti[sz]e|most important (task|thing)s?|focus on today)\b/],
   ['conflicts', /\b(conflict\w*|clash\w*|overlap\w*|double[- ]booked|too (much|many) on)\b/],
   ['data_quality', /\b(missing|gaps?|didn'?t (log|enter|record)|forg[eo]t to|not logged|incomplete|data quality)\b/],
   ['savings', /\b(sav(e|ed|ing|ings)|goal\w*|laptop fund|emergency fund|how close)\b/],
@@ -53,13 +59,13 @@ const INTENTS = [
 ];
 export function intentOf(query) {
   const q = ' ' + query.toLowerCase().replace(/[’']/g, "'") + ' ';
-  for (const [k, re] of INTENTS) if (re.test(q)) return k;
+  for (const [k, re] of INTENTS) if (re.test(q)) return k === 'prioritize' && /\b(next|this|coming) week\b/.test(q) ? 'draft_week' : k;
   return 'unsupported';
 }
-const DEFAULT_PERIOD = { done: 'this_week', unfinished: 'today', money: 'this_month', savings: 'this_month', career: 'this_month', projects: 'this_month', summary: 'last_month', draft_week: 'next_week', conflicts: 'next_week', data_quality: 'this_month' };
-const NEEDS = { done: ['tasks'], unfinished: ['tasks'], money: ['money'], savings: ['savings'], career: ['career'], projects: ['projects', 'tasks'], summary: ['tasks', 'money'], draft_week: ['tasks'], conflicts: ['tasks'], data_quality: ['checkins'] };
+const DEFAULT_PERIOD = { search: 'this_year', prioritize: 'today', done: 'this_week', unfinished: 'today', money: 'this_month', savings: 'this_month', career: 'this_month', projects: 'this_month', summary: 'last_month', draft_week: 'next_week', conflicts: 'next_week', data_quality: 'this_month' };
+const NEEDS = { search: ['tasks'], prioritize: ['tasks'], done: ['tasks'], unfinished: ['tasks'], money: ['money'], savings: ['savings'], career: ['career'], projects: ['projects', 'tasks'], summary: ['tasks', 'money'], draft_week: ['tasks'], conflicts: ['tasks'], data_quality: ['checkins'] };
 
-export const SUGGESTED = ['What did I accomplish this week?', 'Which tasks are still unfinished?', 'Where did my money go this month?', 'How much have I saved toward my goals?', 'What career steps are left?', 'Summarize last month', 'Draft next week\u2019s priorities'];
+export const SUGGESTED = ['What should I do first today?', 'What did I accomplish this week?', 'Which tasks are still unfinished?', 'Where did my money go this month?', 'How much have I saved toward my goals?', 'What career steps are left?', 'Summarize last month', 'Draft next week\u2019s priorities'];
 
 // ---- helpers ----
 const between = (d, a, b) => !!d && d >= a && d <= b;
@@ -69,7 +75,7 @@ const ref = (kind, ...ids) => [kind, ...ids].join(':');
 /** The whole engine for one request: returns {response, bundle, intent, period}. It never changes any data. */
 export function answer(S, rawRequest, T) {
   const req = checkRequest(rawRequest), intent = intentOf(req.query);
-  const q = req.query.toLowerCase(), pk = ['today', 'yesterday', 'this_week', 'last_week', 'next_week', 'this_month', 'last_month'].includes(rawRequest.period_kind) ? rawRequest.period_kind : periodFromText(q, DEFAULT_PERIOD[intent] || 'this_month');
+  const q = req.query.toLowerCase(), pk = ['today', 'yesterday', 'this_week', 'last_week', 'next_week', 'this_month', 'last_month', 'this_year', 'last_year'].includes(rawRequest.period_kind) ? rawRequest.period_kind : periodFromText(q, DEFAULT_PERIOD[intent] || 'this_month');
   const period = req.period ? { kind: 'custom', ...req.period, label: `${niceDate(req.period.from)} to ${niceDate(req.period.to)}` } : periodFor(pk, T);
   const ctx = { S, T, req, period, bundle: [], warnings: [], assumptions: [], drafts: [] };
   const allowed = s => req.allowed_sources.includes(s);
@@ -153,6 +159,16 @@ const ANSWERS = {
   },
   summary(c) {
     const { S, period: p } = c, r = periodReport(S, p.from, p.to), mk = monthKey(p.to), m = monthMoney(S, mk);
+    const months = []; for (let k = monthKey(p.from); k <= mk; k = nextMonth(k)) months.push(k);
+    if (months.length > 1) { // a year or any span of months: money is added month by month, each from its own figures
+      const ms = months.map(k => [k, monthMoney(S, k)]).filter(([k]) => S.months?.[k] || spendsIn(S.days || {}, k).length);
+      const spent = sum(ms.map(([, x]) => x.spent)), saved = sum(ms.map(([, x]) => x.saved)), income = sum(ms.map(([, x]) => x.income));
+      c.bundle.push(bundleItem(ref('report', p.from, p.to), r, p.to, `Report ${p.label}`, { tasks_done: r.tasks, evening_checkins: r.checks, days_logged: r.logged, days: r.days, learning_done: r.learning }));
+      if (c.req.allowed_sources.includes('money')) for (const [k, x] of ms) c.bundle.push(bundleItem(ref('month', k), S.months?.[k] || {}, k + '-01', `Money for ${monthName(k)}`, { income: x.income, spent: x.spent, moved_to_savings: x.saved }));
+      if (!r.logged) { c.warnings.push('evidence missing'); return `There are no records for ${p.label}.`; }
+      const money = c.req.allowed_sources.includes('money') && ms.length ? ` Across ${plural(ms.length, 'month')} with money set, ${egp(income)} came in, ${egp(spent)} was spent and ${egp(saved)} went to savings.` : '';
+      return `${p.label[0].toUpperCase() + p.label.slice(1)}: ${plural(r.tasks, 'task')} done and ${plural(r.checks, 'evening check-in')} over ${plural(r.logged, 'day')} with records, out of ${r.days}.${money}`;
+    }
     c.bundle.push(bundleItem(ref('report', p.from, p.to), r, p.to, `Report ${p.label}`, { tasks_done: r.tasks, evening_checkins: r.checks, days_logged: r.logged, days: r.days, spent: r.spent, learning_done: r.learning }));
     if (c.req.allowed_sources.includes('money')) c.bundle.push(bundleItem(ref('month', mk), S.months?.[mk] || {}, mk + '-01', `Money for ${monthName(mk)}`, { income: m.income, spent: m.spent, moved_to_savings: m.saved, expected_left: m.expected }));
     if (!r.logged) { c.warnings.push('evidence missing'); return `There are no records for ${p.label}.`; }
@@ -183,6 +199,33 @@ const ANSWERS = {
       if (long.includes(dow(d)) && list.length > 3) { out.push(`${niceDate(d)} is a long day with ${list.length} tasks`); list.forEach(([id, t]) => c.bundle.push(bundleItem(ref('task', id), t, d, title(t), { due: d }))); }
     }
     return out.length ? `${plural(out.length, 'clash', 'clashes')} from ${niceDate(p.from)} to ${niceDate(p.to)}: ${out.join('; ')}.` : `No clashes from ${niceDate(p.from)} to ${niceDate(p.to)}: no two tasks share a time, and no long day has more than 3 tasks.`;
+  },
+  prioritize(c) {
+    // The same scoring as the weekly draft, shown with its reasons. It reads only; nothing is moved.
+    const { S, T } = c, open = Object.entries(S.tasks || {}).filter(([, t]) => isOpen(t) && (!t.date || t.date <= T));
+    if (!open.length) return 'Nothing is open for today or before. Your list is clear.';
+    const why = t => [t.date && t.date < T ? `${diffDays(t.date, T)} day${diffDays(t.date, T) === 1 ? '' : 's'} past its day` : t.date === T ? 'due today' : '', t.priority === 'high' ? 'high priority' : '', t.main ? 'your main priority' : '', !t.date && waited(t, T) >= 7 ? `waiting ${waited(t, T)} days` : ''].filter(Boolean);
+    const score = t => (t.date && t.date < T ? 100 : 0) + (t.date === T ? 40 : 0) + (t.priority === 'high' ? 50 : 0) + (t.main ? 60 : 0) + Math.min(waited(t, T), 30) * 2;
+    const top = open.sort((a, b) => score(b[1]) - score(a[1]) || (a[1].date || '9') .localeCompare(b[1].date || '9')).slice(0, 3);
+    for (const [id, t] of top) c.bundle.push(bundleItem(ref('task', id), t, t.date || null, title(t), { due: t.date || null, days_past: t.date && t.date < T ? diffDays(t.date, T) : 0, waited_days: waited(t, T), priority: t.priority || null, main: !!t.main }));
+    c.assumptions.push('Order: past its day, then your main priority, high priority, due today, then time waiting.');
+    return `Start with ${top.map(([, t], i) => `${i + 1}. ${title(t)}${why(t).length ? ` (${why(t).join(', ')})` : ''}`).join('; ')}.${open.length > 3 ? ` ${plural(open.length - 3, 'more task')} can wait.` : ''}`;
+  },
+  search(c) {
+    // Finds words in your own records' titles and notes. Sources you turned off are not searched.
+    const { S } = c, q = c.req.query.toLowerCase().replace(/^\s*(find|search( for)?|look (for|up)|show me (everything|all|what) (about|on|with))\s*/, '').replace(/\b(my|the|a|an|about|on|in|for|where|did|i|write|put|note|mention(s|ed)?|of|everything|all|records?|notes?)\b/g, ' ');
+    const words = [...new Set(q.split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3))].slice(0, 5);
+    if (!words.length) return 'Tell me a word to look for, like "find Power BI".';
+    const hay = (...xs) => xs.filter(Boolean).join(' ').toLowerCase(), has = h => words.every(w => h.includes(w));
+    const hits = [];
+    for (const [id, t] of Object.entries(S.tasks || {})) if (has(hay(t.title, t.description, t.note))) hits.push([ref('task', id), t, t.date || null, title(t), { kind: 'task', done: !!t.done }]);
+    if (c.req.allowed_sources.includes('projects')) for (const [id, x] of Object.entries(S.projects || {})) if (has(hay(x.name, x.note, x.notes))) hits.push([ref('project', id), x, x.target || null, x.name, { kind: 'project' }]);
+    if (c.req.allowed_sources.includes('career')) for (const x of S.learning || []) if (has(hay(x.name, x.note))) hits.push([ref('learning', x.id), x, null, x.name, { kind: 'learning' }]);
+    if (c.req.allowed_sources.includes('money')) for (const d of Object.values(S.days || {})) for (const x of d.spends || []) if (has(hay(x.n))) hits.push([ref('day', d.date, 'spend', x.id), x, d.date, `${x.n}: ${egp(x.a)}`, { kind: 'spend', amount: x.a }]);
+    for (const h of hits.slice(0, 40)) c.bundle.push(bundleItem(...h));
+    if (!hits.length) return `Nothing in your records mentions ${words.map(w => `"${w}"`).join(' and ')}.`;
+    const kinds = {}; for (const h of hits) kinds[h[4].kind] = (kinds[h[4].kind] || 0) + 1;
+    return `${plural(hits.length, 'record')} mention ${words.map(w => `"${w}"`).join(' and ')}: ${Object.entries(kinds).map(([k, n]) => plural(n, k)).join(', ')}. First: ${hits.slice(0, 4).map(h => h[3]).join('; ')}.`;
   },
   data_quality(c) {
     const { S, T } = c, days = []; let p = c.period, end = p.to < T ? p.to : addDays(T, -1);

@@ -15,7 +15,7 @@ import { visibleInsights, setInsightState } from '../intel/insights.js';
 
 export const title = 'Ask Level 27';
 const KEY = 'l27v3-intel', LABEL = { tasks: 'Tasks', money: 'Money', savings: 'Savings', career: 'Career', projects: 'Projects', checkins: 'Check-ins', notes: 'Day notes', health: 'Health and body' };
-const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week', 'This week'], ['last_week', 'Last week'], ['this_month', 'This month'], ['last_month', 'Last month'], ['custom', 'Pick dates']];
+const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week', 'This week'], ['last_week', 'Last week'], ['this_month', 'This month'], ['last_month', 'Last month'], ['this_year', 'This year'], ['last_year', 'Last year'], ['custom', 'Pick dates']];
 // Kept under the demo's own storage key, so it sits with the sample data and is cleared with it.
 const NS = 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
 const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, ...(store.get(KEY + ':prefs') || {}) });
