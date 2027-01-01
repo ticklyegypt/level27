@@ -1,5 +1,5 @@
 // Settings sheets: countdown dates, habits, reminders and profile. All save only to the demo store.
-import { state, update } from '../core/store.js';
+import { isLive, state, update } from '../core/store.js';
 import { today, addDays, DOW } from '../core/time.js';
 import { esc } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -36,6 +36,10 @@ export function profileSheet() {
 }
 const REM = [['check', 'Evening check-in', true], ['review', 'Friday check-in', true], ['prayers', 'Prayer times', false], ['month', 'New month: set your money', true], ['payments', 'Payments due', true], ['ice', 'Ice box: wait is over', true], ['goals', 'Savings goals', true], ['career', 'Career step', true]];
 export function remindersSheet() {
+  if (isLive()) {
+    const r=state().settings.reminders || {};
+    openSheet({ title:'Reminders', body:'<p class="sm">The existing reminder service is still active. Changes to notification schedules are paused until the updated server is verified.</p>'+REM.slice(0,4).map(([k,l])=>'<div class="kv"><span>'+esc(l)+'</span><b>'+((typeof r[k]==='boolean'?r[k]:r[k]?.on)!==false?'On':'Off')+'</b></div>').join(''),foot:'<button class="btn pri block" data-close>Done</button>' }); return;
+  }
   const r = state().settings.reminders || {};
   openSheet({ title: 'Reminders', body: `<form id="rf">${REM.map(([k, l, t]) => `<div class="item"><input type="checkbox" class="switch" name="${k}" ${r[k]?.on ? 'checked' : ''} aria-label="${esc(l)}"><div class="grow t">${esc(l)}</div>${t ? `<input class="input" type="time" name="${k}-at" value="${esc(r[k]?.at || '10:00')}" aria-label="${esc(l)} time" style="width:120px">` : '<span class="mute xs">At each prayer</span>'}</div>`).join('')}</form><p class="note">In this preview nothing is sent. V2 keeps your reminders working from the same server as today.</p>`, foot: '<button class="btn pri block" form="rf">Save</button>',
     init: el => { el.querySelector('#rf').onsubmit = e => { e.preventDefault(); const f = e.target; update(st => { for (const [k, , t] of REM) st.settings.reminders[k] = { ...st.settings.reminders[k], on: f[k].checked, ...(t ? { at: f[k + '-at'].value } : {}) }; }); closeSheet(true); toast('Reminders saved'); }; } });

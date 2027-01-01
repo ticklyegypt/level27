@@ -58,7 +58,7 @@ export function monthMoney(S, mk, depth = 0) {
   const reports = Object.values(days).filter(d => d.date && monthKey(d.date) === mk && d.moneyLeft != null).sort((a, b) => a.date < b.date ? 1 : -1);
   const last = reports[0] || null;
   // Spends count against the report when they came after it: a later day, or the same day at a later time.
-  const after = x => x.date > last.date || (x.date === last.date && (x.t || 0) > (last.moneyLeftAt || 0));
+  const after = x => x.date > last.date || (x.date === last.date && last.moneyLeftAt != null && (x.t || 0) > last.moneyLeftAt);
   // Transfers to or from savings after the report move money in or out of what's spendable, just like spends.
   // Money that came in after the report adds to it.
   const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) - sum(tr.list.filter(after).map(m => m.a)) + sum(extras.filter(after).map(x => x.a)) - sum(paidRows.filter(x=>x.date&&after(x)).map(x=>x.a)) : null;

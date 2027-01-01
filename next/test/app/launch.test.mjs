@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {fromRecords,toRecords,diff,snapshot} from '../../js/core/records.js';
+import {goalBalance,monthMoney} from '../../js/calc/money.js';
+import {supabaseTransport} from '../../js/sync/transport-supabase.js';
+const legacy=[{col:'settings',id:'settings',data:{name:'Test owner',reminders:{check:false},countdown:{extra:[{from:'2026-12-01',to:'2026-12-03'}]}}},{col:'goals',id:'g',data:{name:'G',target:200,saved:70}},{col:'days',id:'2027-01-01',data:{moneyLeft:500,spends:[{a:100,t:13}]}}];
+test('legacy settings retains canonical id and all dates',()=>{ const S=fromRecords(structuredClone(legacy));const snap=snapshot(S); S.settings.name='Changed'; const d=diff(snap,S); assert.equal(d.puts.length,1);assert.equal(d.puts[0].id,'settings');assert.equal(d.puts[0].data.countdown.extra.length,1);assert.deepEqual(d.removes,[]); });
+test('legacy demo main id works and canonical row wins',()=>{const S=fromRecords([{col:'settings',id:'settings',data:{name:'Real'}},{col:'settings',id:'main',data:{name:'Old'}}]);assert.equal(S.settings.name,'Real');assert(toRecords(S).has('settings/settings'));});
+test('legacy goal savings and money reports retained',()=>{const S=fromRecords(structuredClone(legacy));assert.equal(goalBalance(S.goals.g),70);assert.equal(monthMoney(S,'2027-01').left,500);assert.equal(S.settings.reminders.check.on,false);});
+test('empty lists use empty defaults, not sample data',()=>{const S=fromRecords([{col:'settings',id:'settings',data:{name:'Real'}}]);assert.deepEqual(S.timeline,[]);assert.deepEqual(S.tasks,{});assert.deepEqual(S.careerItems,[]);});
+test('demo CSP denies network, live CSP allows only project',async()=>{const a=await readFile(new URL('../../index.html',import.meta.url),'utf8'),b=await readFile(new URL('../../live.html',import.meta.url),'utf8');assert(a.includes("connect-src 'none'"));assert(!a.includes('supabase-js'));assert(b.includes('data-mode="account"'));assert(b.includes('connect-src https://dzqomqvycernyvigxost.supabase.co'));});
+test('live sync sends revision and idempotency key to RPC',async()=>{let seen;const client={rpc:async(name,args)=>{seen={name,args};return {data:[{status:'ok',rev:2}],error:null}}};assert.equal((await supabaseTransport(client).put({col:'tasks',id:'test',base_rev:1,op_id:'fake',data:{title:'Test'}})).rev,2);assert.equal(seen.name,'l27_put');assert.equal(seen.args.p_base_rev,1);assert.equal(seen.args.p_op,'fake');});
+import {merge} from '../../js/sync/engine.js';
+test('concurrent list edits retain unrelated records',()=>{const b={spends:[{id:'a',a:1}]},l={spends:[{id:'a',a:3}]},s={spends:[{id:'a',a:1},{id:'b',a:2}]};assert.deepEqual(merge(b,l,s),{data:{spends:[{id:'a',a:3},{id:'b',a:2}]},clash:[]});});
+test('concurrent edits to same item flag a conflict instead of silently losing a side',()=>{let b={spends:[{id:'a',a:1}]},l={spends:[{id:'a',a:2}]},s={spends:[{id:'a',a:3}]};assert.deepEqual(merge(b,l,s).clash,['spends']);});

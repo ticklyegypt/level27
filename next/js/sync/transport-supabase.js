@@ -8,12 +8,22 @@ export function supabaseTransport(sb) {
       if (error) throw fail(error);
       return Array.isArray(data) ? data[0] : data;
     },
+    async times() {
+      const rows = new Map();
+      for (let from = 0; ; from += 1000) {
+        const {data,error} = await sb.from('l27_docs').select('col,id,updated_at').order('col').order('id').range(from,from+999);
+        if (error) throw fail(error);
+        for (const row of data) rows.set(row.col+'/'+row.id, Date.parse(row.updated_at));
+        if(data.length < 1000) return rows;
+      }
+    },
     async pull(since) {
       const rows = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await sb.from('l27_docs').select('col,id,data,rev,deleted_at,server_seq').gt('server_seq', since).order('server_seq').range(from, from + 999);
+      let cursor=since;
+      for (;;) {
+        const { data, error } = await sb.from('l27_docs').select('col,id,data,rev,deleted_at,server_seq').gt('server_seq', cursor).order('server_seq').limit(1000);
         if (error) throw fail(error);
-        rows.push(...data); if (data.length < 1000) break;
+        rows.push(...data); if (data.length < 1000) break; cursor=data.at(-1).server_seq;
       }
       return rows;
     },

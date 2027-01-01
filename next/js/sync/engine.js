@@ -39,9 +39,17 @@ export function merge(base, local, server) {
     if (same(s, b)) { if (l !== undefined) out[f] = l; continue; }
     const idOf = x => x && typeof x === 'object' ? (x.id ?? x.t) : undefined;
     if (Array.isArray(l) && Array.isArray(s) && [...l, ...s].every(x => idOf(x) !== undefined)) {
-      const seen = new Map(); for (const x of [...s, ...l]) if (!seen.has(idOf(x))) seen.set(idOf(x), x);
-      const gone = new Set((Array.isArray(b) ? b : []).map(idOf).filter(i => !l.some(x => idOf(x) === i) || !s.some(x => idOf(x) === i)));
-      out[f] = [...seen.values()].filter(x => !gone.has(idOf(x))); continue;
+      const bm = new Map((Array.isArray(b) ? b : []).map(x=>[idOf(x),x])), lm = new Map(l.map(x=>[idOf(x),x])), sm = new Map(s.map(x=>[idOf(x),x]));
+      const items=[]; let conflict=false;
+      for (const id of new Set([...sm.keys(),...lm.keys(),...bm.keys()])) {
+        const bb=bm.get(id),ll=lm.get(id),ss=sm.get(id); let val;
+        if(same(ll,ss)) val=ll;
+        else if(same(ll,bb)) val=ss;
+        else if(same(ss,bb)) val=ll;
+        else {val=ss; conflict=true;}
+        if(val!==undefined) items.push(val);
+      }
+      out[f]=items; if(conflict) clash.push(f); continue;
     }
     if (s !== undefined) out[f] = s; clash.push(f);
   }
@@ -120,11 +128,17 @@ export function createSync({ db, transport, lock = (fn) => fn(), now = () => Dat
           }
           // Conflict: someone else saved a newer version. Nothing was overwritten on the server.
           const m = merge(op.base_data, op.data, res.data);
+          if (res.deleted_at || op.remove) { if (!m.clash.includes('__deleted__')) m.clash.push('__deleted__'); }
           const t = tx(['outbox', 'conflicts', 'records'], 'readwrite');
           if (m.clash.length) t.objectStore('conflicts').put({ op_id: op.op_id, col: op.col, id: op.id, device: op.data, server: res.data, server_rev: res.rev, fields: m.clash, at: now() });
           t.objectStore('outbox').delete(op.seq);
           const later = (await req(t.objectStore('outbox').getAll())).filter(o => o.col === op.col && o.id === op.id);
           const rs = t.objectStore('records');
+          if (res.deleted_at || op.remove) {
+            for (const o of later) { t.objectStore('conflicts').put({op_id:o.op_id,col:o.col,id:o.id,device:o.data,server:res.data,server_rev:res.rev,fields:['__deleted__'],at:now()});t.objectStore('outbox').delete(o.seq); }
+            rs.put({k:key(op.col,op.id),col:op.col,id:op.id,data:res.data,rev:res.rev??0,base:res.data,deleted:!!res.deleted_at,pending:false});
+            await done(t);onEvent({type:'conflict',col:op.col,id:op.id,fields:m.clash});continue;
+          }
           rs.put({ k: key(op.col, op.id), col: op.col, id: op.id, data: m.data, rev: res.rev ?? 0, base: res.data, deleted: false, pending: true });
           // The merged version goes out as a new change on top of the server's version, ahead of later changes.
           if (!later.length) t.objectStore('outbox').add({ op_id: crypto.randomUUID(), col: op.col, id: op.id, data: m.data, remove: false, created: now(), sent_base: null, merged_from: op.op_id });
@@ -152,7 +166,7 @@ export function createSync({ db, transport, lock = (fn) => fn(), now = () => Dat
       await done(t); n++;
     }
     const t = tx(['meta'], 'readwrite'); t.objectStore('meta').put({ k: 'last_seq', v: top }); await done(t);
-    if (n) onEvent({ type: 'pulled', count: n });
+    onEvent({ type: n ? 'pulled' : 'pull-ok', count: n });
     return n;
   }
 

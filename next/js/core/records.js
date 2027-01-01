@@ -9,7 +9,7 @@ export const keyOf = (col, id) => col + '/' + id;
 export function toRecords(S) {
   const out = new Map(), add = (col, id, data) => out.set(keyOf(col, id), { col, id: String(id), data });
   for (const col of MAPS) for (const [id, v] of Object.entries(S[col] || {})) if (v && typeof v === 'object') add(col, id, v);
-  if (S.settings) add('settings', 'main', S.settings);
+  if (S.settings) add('settings', 'settings', S.settings);
   for (const [k, v] of Object.entries(S)) if (!MAPS.includes(k) && k !== 'settings' && v !== undefined) add('meta', k, { v });
   return out;
 }
@@ -20,10 +20,21 @@ export function fromRecords(list) {
   for (const r of list) {
     if (r.deleted || r.data == null) continue;
     if (MAPS.includes(r.col)) S[r.col][r.id] = r.data;
-    else if (r.col === 'settings') S.settings = r.data;
+    else if (r.col === 'settings' && (r.id === 'settings' || !S.settings)) S.settings = r.data;
     else if (r.col === 'meta') S[r.id] = r.data.v;
   }
-  S.ui ||= { dismissed: [] }; S.schema ||= 2;
+  S.settings ||= {};
+  const st = S.settings;
+  st.habits ||= {}; st.debts ||= []; st.longDays ||= []; st.trainDays ||= []; st.path ||= { rate: {}, track: null, done: [] };
+  st.reminders ||= {}; st.name ||= 'You'; st.city ||= 'Cairo';
+  for (const key of ['check','review','prayers','month','ice','payments','goals','career']) {
+    const old = st.reminders[key];
+    if (typeof old === 'boolean') st.reminders[key] = { on: old };
+  }
+  for (const [id,d] of Object.entries(S.days)) { d.date ||= id; d.xp ||= {}; d.prayers ||= []; d.spends ||= []; d.habits ||= {}; }
+  for (const g of Object.values(S.goals)) if (g.opening == null) { g.opening = +g.saved || 0; g.moves ||= []; }
+  S.learning ||= []; S.careerItems ||= []; S.timeline ||= [];
+  S.ui ||= { dismissed: [] }; S.ui.dismissed ||= []; S.schema ||= 2;
   return S;
 }
 

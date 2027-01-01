@@ -151,3 +151,9 @@ The V2 preview lives only in /next. The live app at the root is not changed by a
 - Weekly/monthly reports and local JSON export; 20 descriptive badges.
 - Approved Money refinements: two-day possible-duplicate window, payment wording, optional income classification, paid amount/date snapshots and repeat guards.
 - 24 focused local tests and 12 inherited pure Money checks passed. Browser, full store regression and production validation pending. See docs/phase7-report.md.
+
+## Authenticated V2 beta
+- Separate account entry; connect to existing project without copying real data into preview.
+- Fix legacy settings record key, old savings balance, old money report and sync conflicts.
+- Local insights, install manifest and static offline cache, initial account screen/PIN guard.
+- Original app remains available until production cutover checks pass.
