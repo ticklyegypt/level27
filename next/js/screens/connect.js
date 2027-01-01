@@ -68,13 +68,15 @@ function headerRow(grid) { const i = grid.findIndex(r => r.some(c => /^(date|tra
 function guess(head, header = 0) { const f = re => head.findIndex(h => re.test(h.toLowerCase())); return { header, date: f(/date|تاريخ/), desc: f(/detail|desc|narr|merchant|بيان/), amount: f(/^amount|المبلغ/), debit: f(/debit|out|مدين/), credit: f(/credit|in$|دائن/), balance: f(/balance|رصيد/) }; }
 function read(text) { useGrid(table(text)); }
 function useGrid(grid, header = headerRow(grid)) { if (!grid.length) { toast('Nothing to read'); return; } paste = { grid, map: guess(grid[header] || [], header) }; plan(); rerender(); }
+// Older browsers (and the headless test runner) lack Blob.text and arrayBuffer: FileReader does the same job.
+const readAs = (file, kind) => file[kind] ? file[kind]() : new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); kind === 'text' ? r.readAsText(file) : r.readAsArrayBuffer(file); });
 async function readFile(file) {
   if (file.size > 10e6) { toast('That file is over 10 MB. Export a shorter period.'); return; }
   const name = file.name.toLowerCase();
   try {
-    if (name.endsWith('.xlsx')) { const { readXlsx } = await import('../import/xlsx.js'); useGrid(await readXlsx(await file.arrayBuffer())); }
-    else if (name.endsWith('.pdf')) { toast('Reading the PDF\u2026'); const { readPdf } = await import('../import/pdf.js'); const g = await readPdf(await file.arrayBuffer()); useGrid(g.rows, g.header < 0 ? 0 : g.header); }
-    else read(await file.text());
+    if (name.endsWith('.xlsx')) { const { readXlsx } = await import('../import/xlsx.js'); useGrid(await readXlsx(await readAs(file, 'arrayBuffer'))); }
+    else if (name.endsWith('.pdf')) { toast('Reading the PDF\u2026'); const { readPdf } = await import('../import/pdf.js'); const g = await readPdf(await readAs(file, 'arrayBuffer')); useGrid(g.rows, g.header < 0 ? 0 : g.header); }
+    else read(await readAs(file, 'text'));
   } catch (e) { toast(e.message || 'That file could not be read.'); }
 }
 function plan() { const r = readRows(paste.grid, paste.map); if (!r.ok) { paste.plan = null; toast(r.why); return; } paste.plan = preview(state(), r.rows); paste.skipped = r.skipped.length; paste.recon = reconcile(r.rows); }
