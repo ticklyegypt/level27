@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, rea
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'preview-dist');
-const LEAVE_OUT = [/^next\/live\.html$/, /^worker\//, /^config\.js$/, /^next\/config\.js$/, /^push\//, /^link\//, /^v2-entry\.js$/, /^CNAME$/, /node_modules/, /^\.git/, /^preview/, /^next\/db\//, /^next\/test\/(app|sync|backup|dom)\//, /^next\/backup-lock/, /\.md$/];
+const LEAVE_OUT = [/^next\/live\.html$/, /^next\/vendor\/supabase\//, /^worker\//, /^config\.js$/, /^next\/config\.js$/, /^push\//, /^link\//, /^v2-entry\.js$/, /^CNAME$/, /node_modules/, /^\.git/, /^preview/, /^next\/db\//, /^next\/test\/(app|sync|backup|dom)\//, /^next\/backup-lock/, /\.md$/];
 if (out.startsWith(root + '/preview-dist')) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -32,6 +32,8 @@ if (ai) {
   writeFileSync(join(out, '_headers'), readFileSync(join(out, '_headers'), 'utf8').replace("connect-src 'none'", `connect-src ${u.origin}`));
 }
 // The test page's "Check every screen" can run here, so branch layouts get measured in a real browser.
-const bad = walk(out).map(f => relative(out, f)).filter(rel => /(^|\/)(live\.html|config\.js)$/.test(rel) || /supabase\.co/.test(readFileSync(join(out, rel), 'utf8').slice(0, 2e5)) && /\.html$/.test(rel));
+// Nothing in the output may name the account entry or any Supabase address: every text file is read whole.
+const TEXT = /\.(html|m?js|css|json|txt|webmanifest|svg|map)$/i;
+const bad = walk(out).map(f => relative(out, f)).filter(rel => /(^|\/)(live\.html|config\.js)$/.test(rel) || TEXT.test(rel) && /supabase\.co|dzqomqvycernyvigxost/i.test(readFileSync(join(out, rel), 'utf8')));
 if (bad.length) { console.error('Refusing to build: these files could reach the account:', bad); process.exit(1); }
 console.log(`Preview built in preview-dist: ${kept} files kept, ${left.length} left out (account entry, server code, tests, notes).`);
