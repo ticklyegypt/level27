@@ -15,9 +15,6 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method==='GET' && u.href==='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js') {
-    e.respondWith(caches.open(CACHE).then(async c=>{const hit=await c.match(e.request);if(hit)return hit;const r=await fetch(e.request);if(r.ok||r.type==='opaque')await c.put(e.request,r.clone());return r;}));return;
-  }
   const scope = new URL(self.registration.scope);
   if (e.request.method !== 'GET' || u.origin !== location.origin || (!u.pathname.startsWith(scope.pathname) && u.href !== new URL('../config.js',scope).href)) return;
   if (u.pathname.includes('/fonts/')) {
