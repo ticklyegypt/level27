@@ -18,4 +18,4 @@ begin
     perform cron.unschedule(jobname) from cron.job where jobname in ('l27-backup-nightly', 'l27-history-tidy');
   end if;
 end $$;
-delete from public.l27_schema where version = 'v2-part-a';
+do $$ begin if to_regclass('public.l27_schema') is not null then delete from public.l27_schema where version = 'v2-part-a'; end if; end $$;
