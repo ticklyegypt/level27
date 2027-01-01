@@ -1,4 +1,4 @@
-import { openMorningCheckin } from '../flows/checkin.js';
+import { openMorningCheckin, openWeeklyWellbeing } from '../flows/checkin.js';
 // Body: the adaptive training program (off until medical clearance is recorded), with its calendar, exercise library,
 // recovery center, food and energy journal and progress. The daily watch entry (sleep, steps, resting heart rate) stays as it was.
 import { isLive, state, update } from '../core/store.js';
@@ -11,6 +11,7 @@ import { bars, line } from '../ui/charts.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { EX, SLOTS, STAGES, SESSIONS, SYMPTOMS, SEQUENCE, TEMPLATE_SLOTS, training, programOn, planSession, planTemplate, checkTemplate, upcoming, fits, stageChecks, slotAdvice, running, doneSessions, isStrength, movementSummary, previewMove, withSchedule } from '../calc/training.js';
 import { openReadiness, openRunner, openLog, openClearance, clock, totalMs, target, STOP_TEXT } from '../flows/session.js';
+import { wellbeingWeek, wellbeingHistory, wellbeingFields } from '../calc/checkins.js';
 import { sleepStats } from '../calc/stats.js';
 import { day, putDay, xpAdd, isLong } from './shared.js';
 import * as more from './body-more.js';
@@ -72,9 +73,17 @@ export function watchCard(S, T) {
   const y = addDays(T, -1), d = day(T), yd = day(y), ss = sleepStats(S.days, S.settings.longDays || [], T);
   return card('Watch entry', `<p class="mute sm" style="margin-top:-6px">From your watch app, once a morning: last night's sleep, yesterday's steps and your resting heart rate.</p><div class="tiles t3" style="margin-top:10px">${tile('Sleep', d.sleep != null ? `${d.sleep} h` : '–', 'last night', { open: 'sleep', icon: 'moon', color: 'var(--mind)' })}${tile('Steps', yd.steps != null ? fmt(yd.steps) : '–', 'yesterday', { open: 'steps', icon: 'steps', color: 'var(--blue)' })}${tile('Resting HR', d.rhr ?? '–', 'on waking · bpm', { open: 'rhr', icon: 'heart', color: 'var(--danger)' })}</div><button class="btn block" data-act="watch" style="margin-top:12px">${icon('plus')} Open morning check-in</button>${ss.week != null ? `<p class="note">Sleep this week: ${ss.week.toFixed(1)} h a night. Before ${esc((S.settings.longLabel || 'long day').toLowerCase())}s: ${ss.beforeLong?.toFixed(1) ?? '–'} h.</p>` : ''}`, { icon: 'moon', area: 'mind' });
 }
+function weeklyWellbeingCard(S, T) {
+  const week = wellbeingWeek(T), recorded = !!S.weeks?.[week]?.wellbeing?.savedAt;
+  const history = wellbeingHistory(S).slice(0, 5);
+  const label = key => `${shortDate(key)} – ${shortDate(addDays(key, 6))}, ${addDays(key, 6).slice(0, 4)}`;
+  return card('Weekly wellbeing', `<p class="sm mute">Optional reflection on your sleep, energy, recovery and how you feel.</p>
+    <button class="btn pri block" data-act="weekly-wellbeing" style="margin:10px 0">${recorded ? 'Edit this week’s check-in' : 'Open this week’s check-in'}</button>
+    ${history.length ? `<h4>Recent check-ins</h4><div class="list">${history.map(([key, row]) => `<div class="item"><div class="grow"><b class="sm">${esc(label(key))}</b><div class="meta">${Object.entries(wellbeingFields).map(([k, [l]]) => row.wellbeing[k] ? `${esc(l)}: ${esc(row.wellbeing[k])}` : '').filter(Boolean).join(' · ') || 'Reflection saved'}</div></div><button class="btn ghost sm" data-act="weekly-wellbeing" data-week="${esc(key)}">View / edit</button></div>`).join('')}</div>` : '<p class="note">No weekly check-ins yet.</p>'}`, { icon: 'heart', area: 'mind' });
+}
 function programView(S, T) {
   const on = !isLive() && programOn(S);
-  return `<div class="banners">${runningBanner(S)}${on ? recoveryAsk(S, T) : ''}</div><div class="grid"><div>${on ? nextCard(S, T) + stageCard(S, T) + templatesCard(S) : gateCard(S)}</div><div>${movementCard(S, T)}${watchCard(S, T)}</div></div>`;
+  return `<div class="banners">${runningBanner(S)}${on ? recoveryAsk(S, T) : ''}</div><div class="grid"><div>${on ? nextCard(S, T) + stageCard(S, T) + templatesCard(S) : gateCard(S)}</div><div>${movementCard(S, T)}${watchCard(S, T)}${weeklyWellbeingCard(S, T)}</div></div>`;
 }
 export function render(S, r) {
   const T = today(), on = !isLive() && programOn(S), v = VIEWS.some(([k]) => k && k === r.rest[0] && (!isLive() || !['calendar','library'].includes(k))) ? r.rest[0] : '';
@@ -95,6 +104,7 @@ function canStart(S, key, o = {}) {
   return true;
 }
 export const actions = {
+  'weekly-wellbeing': el => openWeeklyWellbeing(el.dataset.week || undefined),
   start: el => { const S = state(); if (canStart(S, el.dataset.key)) openReadiness(el.dataset.key); },
   resume: el => openRunner(el.dataset.id),
   clearance: () => isLive() ? toast('Use an activity plan agreed with a qualified health professional.') : openClearance(), log: () => openLog(), watch: () => watchForm(), settings: () => settingsSheet(),

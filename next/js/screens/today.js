@@ -14,11 +14,12 @@ import { prayerTimes, PRAYERS } from '../calc/prayers.js';
 import { insights } from '../calc/insights.js';
 import { buildSuggestions } from '../calc/suggestions.js';
 import { priorities, waited } from '../calc/plan.js';
+import { wellbeingWeek } from '../calc/checkins.js';
 import { daySummary, summaryLine } from '../calc/daysum.js';
 import { activeReminders } from '../core/reminders.js';
 import { programOn, upcoming, trainedOn, SESSIONS } from '../calc/training.js';
 import { day, putDay, xpAdd, isLong, isTrain, planFor, dayType, todayList, toggleTask, newTask, tasks, setRank, newDay } from './shared.js';
-import { openCheckin, openMorningCheckin } from '../flows/checkin.js';
+import { openCheckin, openMorningCheckin, openWeeklyWellbeing } from '../flows/checkin.js';
 import { openReview } from '../flows/review.js';
 import { openBreath } from '../flows/breathe.js';
 import { printPaper } from '../flows/paper.js';
@@ -117,6 +118,7 @@ function banners(S, T) {
   for (const t of activeReminders(S, T)) h += banner('bell', `Reminder: ${t.title}`, `Set for ${t.reminder} today.`, `<button class="btn pri sm" data-act="tick" data-id="${esc(t.id)}">Done</button><button class="btn sm" data-act="rem-snooze" data-id="${esc(t.id)}">In 30 min</button><button class="btn ghost sm" data-act="rem-hide" data-id="${esc(t.id)}">Hide</button>`);
   if (!d.morningChecked) h += banner('today', 'Morning check-in', 'Last night’s sleep and yesterday’s steps.', '<button class="btn pri sm" data-act="morning-checkin">Start</button>');
   if (m >= 18 * 60 && !d.checked) h += banner('moon', 'Your evening check-in is open', 'Review today’s tasks, money, habits, prayers and water.', '<button class="btn pri sm" data-act="checkin">Start</button>');
+  if (dow(T) === 5 && !S.weeks?.[wellbeingWeek(T)]?.wellbeing?.savedAt) h += banner('heart', 'Weekly wellbeing check-in', 'A short, optional reflection on sleep, energy and recovery.', '<button class="btn sm" data-act="weekly-wellbeing">Open</button>');
   if (dow(T) === 5 && m >= 16 * 60 && !d.review) h += banner('calendar', 'Friday check-in', 'Look back, then pick next week\u2019s three priorities. About 10 minutes.', '<button class="btn pri sm" data-act="review">Start</button>');
   return h;
 }
@@ -163,7 +165,7 @@ export const actions = {
   'rem-hide': el => update(st => { st.tasks[el.dataset.id].remHidden = today(); }),
   pray: el => { const k = el.dataset.k; putDay(today(), d => { d.prayers ||= []; if (d.prayers.includes(k)) { d.prayers = d.prayers.filter(x => x !== k); xpAdd(d, 'faith', -4); } else { d.prayers.push(k); xpAdd(d, 'faith', 4); } }); },
   water: el => { const n = +el.dataset.n; putDay(today(), d => { const old = d.water || 0, nw = old === n ? n - 1 : n; d.water = nw; xpAdd(d, 'body', nw - old); }); },
-  'morning-checkin': () => openMorningCheckin(), checkin: () => openCheckin(), review: () => openReview(), breathe: () => openBreath(false), paper: () => printPaper(today()),
+  'weekly-wellbeing': () => openWeeklyWellbeing(), 'morning-checkin': () => openMorningCheckin(), checkin: () => openCheckin(), review: () => openReview(), breathe: () => openBreath(false), paper: () => printPaper(today()),
   'edit-countdown': () => import('../flows/settings.js').then(m => m.countdownSheet()),
 };
 

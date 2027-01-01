@@ -44,3 +44,37 @@ test('optional blank fields leave existing readings unchanged and never create y
 test('invalid or nonfinite readings are rejected',()=>{
   for(const fields of [{sleep:'-1'},{sleep:'Infinity'},{steps:'12.5'},{steps:'abc'},{rhr:'NaN'}]) assert.ok(parseMorning(fields).error);
 });
+import { wellbeingWeek, wellbeingWeeks, wellbeingHistory, saveWellbeing } from '../../js/calc/checkins.js';
+test('weekly check-in follows Saturday–Friday, including year boundaries',()=>{
+  assert.equal(wellbeingWeek('2027-01-01'),'2026-12-26');
+  assert.equal(wellbeingWeek('2027-01-02'),'2027-01-02');
+  assert.equal(wellbeingWeeks({weeks:{}},'2027-01-01').length,12);
+  assert.equal(wellbeingWeeks({weeks:{}},'2027-01-01')[0],'2026-12-26');
+});
+test('weekly wellbeing preserves the existing weekly plan and updates only one row',()=>{
+  const S=fromRecords([{col:'weeks',id:'2026-12-26',data:{start:'2026-12-26',priorities:['One'],setOn:'2026-12-25'}},{col:'days',id:'2027-01-01',data:{checked:true,xp:{mind:15}}}]);
+  const before=snapshot(S);
+  saveWellbeing(S,'2026-12-26',{sleep:'Mixed',energy:'Steady',note:'A busy week'},100);
+  saveWellbeing(S,'2026-12-26',{sleep:'Restful',note:'Updated'},200);
+  assert.equal(S.weeks['2026-12-26'].wellbeing.sleep,'Restful');
+  assert.deepEqual(S.weeks['2026-12-26'].priorities,['One']);
+  assert.equal(S.weeks['2026-12-26'].setOn,'2026-12-25');
+  assert.equal(wellbeingHistory(S).length,1);
+  assert.deepEqual(diff(before,S).removes,[]);
+  assert.deepEqual(diff(before,S).puts.map(r=>[r.col,r.id]),[['weeks','2026-12-26']]);
+  assert.deepEqual(S.days['2027-01-01'].xp,{mind:15});
+});
+test('weekly history includes older entries without changing the current week',()=>{
+  const S={weeks:{}};
+  saveWellbeing(S,'2025-01-04',{mood:'Mixed'},1);
+  saveWellbeing(S,'2026-12-26',{recovery:'Enough rest'},2);
+  assert.equal(wellbeingHistory(S)[0][0],'2026-12-26');
+  assert.ok(wellbeingWeeks(S,'2027-01-01').includes('2025-01-04'));
+});
+test('blank or invalid weekly submissions do not create a record',()=>{
+  const S={weeks:{}};
+  assert.throws(()=>saveWellbeing(S,'2026-12-26',{}));
+  assert.throws(()=>saveWellbeing(S,'2026-12-26',{sleep:'other'}));
+  assert.throws(()=>saveWellbeing(S,'2026-12-27',{sleep:'Mixed'}));
+  assert.deepEqual(S.weeks,{});
+});

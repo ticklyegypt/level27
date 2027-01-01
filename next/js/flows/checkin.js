@@ -10,7 +10,7 @@ import { bar } from '../ui/components.js';
 import { PRAYERS } from '../calc/prayers.js';
 import { CATS, monthMoney, moneyLeft } from '../calc/money.js';
 import { AREAS } from '../calc/xp.js';
-import { morningDates, parseMorning, saveMorning } from '../calc/checkins.js';
+import { morningDates, parseMorning, saveMorning, wellbeingWeek, wellbeingWeeks, wellbeingFields, saveWellbeing } from '../calc/checkins.js';
 import { daySummary, summaryLine } from '../calc/daysum.js';
 import { day, putDay, xpAdd, todayList, toggleTask, newTask, setRank } from '../screens/shared.js';
 export const STEPS = ['Tasks', 'Money left', 'Habits & prayers', 'Water', 'Today', 'Tomorrow'];
@@ -46,6 +46,36 @@ export function openMorningCheckin() {
   };
   load();
 }
+
+export function openWeeklyWellbeing(initial = wellbeingWeek(today())) {
+  const choices = wellbeingWeeks(state(), today());
+  const weekLabel = week => `${niceDate(week)} – ${niceDate(addDays(week, 6))}, ${addDays(week, 6).slice(0, 4)}`;
+  const el = openSheet({ title: 'Weekly wellbeing check-in', body: `<form id="weekly-wellbeing" class="col">
+    <label class="field"><span>Week (Saturday–Friday)</span><select class="input" name="week">${choices.map(week => `<option value="${week}" ${week === initial ? 'selected' : ''}>${esc(weekLabel(week))}${state().weeks?.[week]?.wellbeing?.savedAt ? ' · recorded' : ''}</option>`).join('')}</select></label>
+    ${Object.entries(wellbeingFields).map(([key, [label, options]]) => `<label class="field"><span>${esc(label)}</span><select class="input" name="${key}"><option value="">Prefer not to answer</option>${options.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('')}</select></label>`).join('')}
+    <label class="field"><span>Anything you want to remember? (optional)</span><textarea class="input" name="note" maxlength="500" rows="3"></textarea></label>
+    <p class="mute sm">Optional reflection, not a score. No XP, targets or streak penalties.</p><small class="err" role="alert" hidden></small></form>`,
+    foot: '<button class="btn ghost" data-close>Later</button><button class="btn pri grow" form="weekly-wellbeing">Save check-in</button>' });
+  const f = el.querySelector('#weekly-wellbeing'), field = key => f.elements.namedItem(key), err = f.querySelector('.err');
+  const keys = [...Object.keys(wellbeingFields), 'note'], drafts = new Map();
+  let selected = field('week').value;
+  const read = () => Object.fromEntries(keys.map(key => [key, field(key).value]));
+  function load() {
+    const record = drafts.get(selected) || state().weeks?.[selected]?.wellbeing || {};
+    for (const key of keys) field(key).value = record[key] || '';
+    err.hidden = true;
+  }
+  field('week').onchange = () => { drafts.set(selected, read()); selected = field('week').value; load(); };
+  f.onsubmit = e => {
+    e.preventDefault();
+    if (!choices.includes(selected)) return;
+    try { update(S => saveWellbeing(S, selected, read())); }
+    catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    closeSheet(true); toast('Weekly wellbeing check-in saved');
+  };
+  load();
+}
+
 export function openCheckin(start = 0) {
   let i = start; const t0 = Date.now(), T = today(), wasChecked = !!day(T).checked; const current = () => { if (today() === T) return true; closeSheet(); toast('A new day has started. Open the check-in again.'); return false; };
   const el = openSheet({ title: 'Evening check-in', wide: true, body: '<div id="ci"></div>', foot: '<button class="btn ghost" id="ci-back">Back</button><button class="btn ghost" id="ci-skip">Skip</button><button class="btn pri grow" id="ci-next">Next</button>' });
