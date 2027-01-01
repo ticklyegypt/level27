@@ -32,7 +32,9 @@ export function monthMoney(S, mk, depth = 0) {
   const expected = total - paidOwn - spent - saved;
   const reports = Object.values(days).filter(d => d.date && monthKey(d.date) === mk && d.moneyLeft != null).sort((a, b) => a.date < b.date ? 1 : -1);
   const last = reports[0] || null;
-  const left = last ? last.moneyLeft - sum(spends.filter(x => x.date > last.date).map(x => x.a)) : null;
+  // Spends count against the report when they came after it: a later day, or the same day at a later time.
+  const after = x => x.date > last.date || (x.date === last.date && (x.t || 0) > (last.moneyLeftAt || 0));
+  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) : null;
   return { mk, income, carry, total, spends, spent, paidOwn, saved, unpaid, owed, expected, last, left, gap: left != null ? expected - left : null };
 }
 

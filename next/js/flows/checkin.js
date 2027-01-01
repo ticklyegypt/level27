@@ -34,7 +34,7 @@ export function openCheckin(start = 0) {
   function saveStep() {
     const T = today(); const q = s => box.querySelector(s);
     if (i === 2) { const v = q('#ci-sleep').value.trim(); if (v !== '') { const n = +v; if (!(n >= 0 && n <= 16)) { q('#ci-serr').hidden = false; return false; } putDay(T, d => { if (d.sleep == null) xpAdd(d, 'body', 5); d.sleep = Math.round(n * 2) / 2; }); } }
-    if (i === 4) { const v = q('#ci-ml').value.trim(); if (v !== '' && +v >= 0) putDay(T, d => { if (d.moneyLeft == null) xpAdd(d, 'money', 10); d.moneyLeft = Math.round(+v); }); }
+    if (i === 4) { const v = q('#ci-ml').value.trim(); if (v !== '' && +v >= 0) putDay(T, d => { if (d.moneyLeft == null) xpAdd(d, 'money', 10); d.moneyLeft = Math.round(+v); d.moneyLeftAt = Date.now(); }); }
     if (i === 5) { const v = q('#ci-pod').value.trim(); if (v !== '' && +v >= 0) putDay(T, d => { d.pod = Math.round(+v); }); }
     if (i === 6) { const v = q('#ci-main').value.trim(), note = q('#ci-note').value.trim(), tmr = addDays(T, 1); if (v) { const ex = Object.entries(state().tasks).find(([, t]) => t.main && t.date === tmr); if (ex) update(st => { st.tasks[ex[0]].title = v; }); else newTask({ title: v, date: tmr, main: true }); }
       putDay(T, d => { d.note = note; if (!d.checked) { d.checked = true; xpAdd(d, 'mind', 15); } }); }
