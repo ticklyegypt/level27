@@ -12,3 +12,4 @@ for name in l27sync l27syncb; do
   [ $name = l27syncb ] && $P -d $name -v ON_ERROR_STOP=1 -f $DB/phase3-part-b.sql >/dev/null 2>&1
   echo "== $name"; node $(dirname "$0")/sync.test.mjs $name | tail -1
 done
+echo "== device linking (l27syncb)"; L27_DB=l27syncb node --test $(dirname "$0")/link.test.mjs 2>&1 | grep -E "^# (pass|fail)" | tr "\n" " "; echo
