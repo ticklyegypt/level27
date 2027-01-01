@@ -38,13 +38,15 @@ function calendarSnapshot() {
 function statementCard() {
   const S = state(), batches = Object.values(S.importBatches || {}).sort((a, b) => b.at - a.at);
   const head = paste?.grid?.[paste.map.header ?? 0] || [];
+  const headerPick = paste ? `<label class="field"><span>Column names are on row</span><select class="input" name="header">${paste.grid.slice(0, 15).map((r, i) => `<option value="${i}" ${i === paste.map.header ? 'selected' : ''}>${i + 1}: ${esc(r.join(' \u00b7 ').slice(0, 50))}</option>`).join('')}</select></label>` : '';
   const sel = (k, label) => `<label class="field"><span>${label}</span><select class="input" name="${k}"><option value="-1">None</option>${head.map((h, i) => `<option value="${i}" ${paste.map[k] === i ? 'selected' : ''}>${esc(h || 'Column ' + (i + 1))}</option>`).join('')}</select></label>`;
   const planHtml = paste?.plan ? `<p class="sm">${plural(paste.plan.length, 'row')} read${paste.skipped ? `, ${paste.skipped} skipped` : ''}. ${paste.recon.checked ? (paste.recon.ok ? `Balances add up (${egp(paste.recon.opening)} to ${egp(paste.recon.closing)}).` : `Balances are off by ${egp(Math.abs(paste.recon.difference))}: check the rows before importing.`) : 'No balance column, so the total can\u2019t be checked.'}</p>
     <div style="overflow-x:auto"><table class="sm" style="width:100%;border-collapse:collapse"><thead><tr><th></th><th align="left">Day</th><th align="left">Details</th><th align="right">Amount</th><th align="left">Kind</th><th align="left">Check</th></tr></thead><tbody>${paste.plan.map((r, i) => `<tr><td><input type="checkbox" data-cx-pick="${i}" ${r.pick ? 'checked' : ''} aria-label="Import ${esc(r.desc)}"></td><td>${esc(r.date)}</td><td>${esc(r.desc)}</td><td align="right">${r.dir === 'out' ? '\u2212' : '+'}${esc(egp(r.a))}</td><td>${esc({ expense: 'Spending', refund: 'Refund', income: 'Income', salary: 'Salary', transfer: 'Own transfer' }[r.cls])}</td><td>${esc({ new: 'New', imported: 'Already imported', twice: 'Twice in this file', maybe: 'Maybe typed in already' }[r.kind])}</td></tr>`).join('')}</tbody></table></div>
     <div class="row"><button class="btn pri" data-act="cx-import">Import the ticked rows</button><button class="btn ghost" data-act="cx-clear">Start over</button></div>` : '';
   return card('Statement import', `<p class="sm mute" style="margin-top:-6px">Paste a table copied from Excel or your bank's page, or a CSV. You choose the columns. Nothing is sent anywhere, and no bank is connected.</p>
-    <form id="cx-paste" class="col"><label class="field"><span>Pasted table</span><textarea class="input" name="t" rows="4" placeholder="Date\tDetails\tDebit\tCredit\tBalance"></textarea></label><div class="row"><button class="btn" type="submit">Read it</button><button class="btn ghost" type="button" data-act="cx-sample">Use a sample statement</button></div></form>
-    ${paste ? `<form id="cx-map" class="row" style="gap:8px;margin-top:8px">${sel('date', 'Date')}${sel('desc', 'Details')}${sel('amount', 'Amount')}${sel('debit', 'Debit')}${sel('credit', 'Credit')}${sel('balance', 'Balance')}</form>` : ''}${planHtml}
+    <form id="cx-paste" class="col"><label class="field"><span>Pasted table</span><textarea class="input" name="t" rows="4" placeholder="Date\tDetails\tDebit\tCredit\tBalance"></textarea></label><div class="row"><button class="btn" type="submit">Read it</button><button class="btn ghost" type="button" data-act="cx-sample">Use a sample statement</button></div>
+    <label class="field"><span>Or pick a file: CSV, Excel (.xlsx) or a text PDF</span><input class="input" type="file" id="cx-file" accept=".csv,.txt,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p class="xs mute">The file is read on this device and never uploaded.</p></form>
+    ${paste ? `<form id="cx-map" class="row" style="gap:8px;margin-top:8px">${headerPick}${sel('date', 'Date')}${sel('desc', 'Details')}${sel('amount', 'Amount')}${sel('debit', 'Debit')}${sel('credit', 'Credit')}${sel('balance', 'Balance')}</form>` : ''}${planHtml}
     <h4 style="margin-top:14px">Import history</h4>${batches.length ? `<div class="list">${batches.map(b => `<div class="item"><div class="grow"><b>${esc(when(b.at))}</b><div class="xs mute">${plural(b.added, 'row')} added of ${b.rows}${b.undone ? ' \u00b7 undone ' + esc(when(b.undone)) : ''}</div></div>${b.undone ? '' : `<button class="btn sm ghost" data-act="cx-undo" data-id="${esc(b.id)}">Undo</button>`}</div>`).join('')}</div>` : '<p class="sm mute">No imports yet.</p>'}`, { icon: 'upload' });
 }
 export function render() {
@@ -55,14 +57,26 @@ export function render() {
       <div class="item col" style="align-items:stretch"><div class="row nowrap"><b class="grow">Gmail</b>${chip('Off')}</div><p class="xs mute">Feasibility notes only. Your inbox is not read or copied.</p></div></div>`, { icon: 'link' })}${statementCard()}</div>`;
 }
 export function bind(root) {
+  const fi = root.querySelector('#cx-file'); if (fi) fi.onchange = () => fi.files[0] && readFile(fi.files[0]);
   const f = root.querySelector('#cx-paste');
   if (f) f.onsubmit = e => { e.preventDefault(); read(f.elements.namedItem('t').value); };
   const m = root.querySelector('#cx-map');
-  if (m) m.onchange = () => { for (const k of ['date', 'desc', 'amount', 'debit', 'credit', 'balance']) paste.map[k] = +m.elements.namedItem(k).value; plan(); rerender(); };
+  if (m) m.onchange = e => { const h = +m.elements.namedItem('header').value; if (e.target.name === 'header' && h !== paste.map.header) paste.map = guess(paste.grid[h] || [], h); else for (const k of ['date', 'desc', 'amount', 'debit', 'credit', 'balance']) paste.map[k] = +m.elements.namedItem(k).value; plan(); rerender(); };
   root.querySelectorAll('[data-cx-pick]').forEach(b => b.onchange = () => { paste.plan[+b.dataset.cxPick].pick = b.checked; });
 }
-function guess(head) { const f = re => head.findIndex(h => re.test(h.toLowerCase())); return { header: 0, date: f(/date|تاريخ/), desc: f(/detail|desc|narr|merchant|بيان/), amount: f(/^amount|المبلغ/), debit: f(/debit|out|مدين/), credit: f(/credit|in$|دائن/), balance: f(/balance|رصيد/) }; }
-function read(text) { const grid = table(text); if (!grid.length) { toast('Nothing to read'); return; } paste = { grid, map: guess(grid[0]) }; plan(); rerender(); }
+function headerRow(grid) { const i = grid.findIndex(r => r.some(c => /^(date|transaction date|posting date|value date|التاريخ)$/i.test(String(c).trim()))); return i < 0 ? 0 : i; }
+function guess(head, header = 0) { const f = re => head.findIndex(h => re.test(h.toLowerCase())); return { header, date: f(/date|تاريخ/), desc: f(/detail|desc|narr|merchant|بيان/), amount: f(/^amount|المبلغ/), debit: f(/debit|out|مدين/), credit: f(/credit|in$|دائن/), balance: f(/balance|رصيد/) }; }
+function read(text) { useGrid(table(text)); }
+function useGrid(grid, header = headerRow(grid)) { if (!grid.length) { toast('Nothing to read'); return; } paste = { grid, map: guess(grid[header] || [], header) }; plan(); rerender(); }
+async function readFile(file) {
+  if (file.size > 10e6) { toast('That file is over 10 MB. Export a shorter period.'); return; }
+  const name = file.name.toLowerCase();
+  try {
+    if (name.endsWith('.xlsx')) { const { readXlsx } = await import('../import/xlsx.js'); useGrid(await readXlsx(await file.arrayBuffer())); }
+    else if (name.endsWith('.pdf')) { toast('Reading the PDF\u2026'); const { readPdf } = await import('../import/pdf.js'); const g = await readPdf(await file.arrayBuffer()); useGrid(g.rows, g.header < 0 ? 0 : g.header); }
+    else read(await file.text());
+  } catch (e) { toast(e.message || 'That file could not be read.'); }
+}
 function plan() { const r = readRows(paste.grid, paste.map); if (!r.ok) { paste.plan = null; toast(r.why); return; } paste.plan = preview(state(), r.rows); paste.skipped = r.skipped.length; paste.recon = reconcile(r.rows); }
 const SAMPLE = ['Date\tDetails\tDebit\tCredit\tBalance', '02/01/2027\tCarrefour Maadi\t850.50\t\t4149.50', '03/01/2027\tUber trip\t120\t\t4029.50', '05/01/2027\tTransfer to savings account (own account)\t2000\t\t2029.50', '07/01/2027\tRefund Noon order\t\t450\t2479.50', '09/01/2027\tPharmacy\t180.25\t\t2299.25'].join('\n');
 export const actions = {
