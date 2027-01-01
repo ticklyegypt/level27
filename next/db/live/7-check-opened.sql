@@ -15,7 +15,7 @@ begin
     where encode(sha256(convert_to((e->'data')::text, 'UTF8')), 'hex') = e->>'sha256';
   select count(*) into n_bk from jsonb_array_elements(f->'l27_docs') e
     join jsonb_array_elements(b.payload) x on x->>'col' = e->>'col' and x->>'id' = e->>'id' and x->'data' = e->'data';
-  create temp table l27_copy7 on commit drop (col text, id text, data jsonb);
+  create temp table l27_copy7 (col text, id text, data jsonb) on commit drop;
   insert into l27_copy7 select e->>'col', e->>'id', e->'data' from jsonb_array_elements(f->'l27_docs') e;
   select count(*) into n_rest from l27_copy7;
   select count(*) into n_rest_same from l27_copy7 c join jsonb_array_elements(b.payload) x on x->>'col' = c.col and x->>'id' = c.id and x->'data' = c.data;
