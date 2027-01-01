@@ -70,3 +70,9 @@ Worker runs on the free plan and keeps its own daily budget (6,000 Neurons, 150 
 
 ## Rollback
 The branch is separate. If merged later: remove the `intel` entry in `main.js` (one line) to hide it; insight choices stay as harmless records. No data is moved or deleted either way.
+
+## Added Jan 2, 2027
+- **"What should I do first?"** ranks open tasks for today and before, with the reason for each (past its day, main priority, high priority, due today, time waiting). It reads only and moves nothing. "What should I do next week?" still goes to the weekly draft.
+- **Search:** "find bank", "search for lunch". Looks in task titles and notes, and, where you allow them, projects, learning and spending names. Day notes and health fields are never searched.
+- **Yearly summaries:** "Summarize last year", "How did this year go?", plus This year and Last year in the period picker. Money is added month by month, each from that month's own verified figures.
+- Conversation history (session, 7 or 30 days) and "Forget conversations" were already in place.

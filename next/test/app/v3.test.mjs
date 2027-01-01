@@ -162,3 +162,24 @@ test('a dismissed insight stays dismissed after it syncs to another device', () 
 test('review later brings the card back after 3 days', () => { const S = fixture(), x = visibleInsights(S, T)[0]; setInsightState(S, x.id, 'later', T);
   assert.ok(!visibleInsights(S, T).some(y => y.id === x.id)); S.tasks.t2.first = '2027-01-10'; assert.ok(visibleInsights(S, '2027-01-23').length >= 0); });
 test('weeks run Saturday to Friday', () => { assert.deepEqual([periodFor('this_week', T).from, periodFor('next_week', T).to], ['2027-01-16', '2027-01-29']); });
+
+// ---- added Jan 2: prioritising, search and yearly summaries ----
+test('"What should I do first?" ranks open tasks with reasons and changes nothing', () => {
+  const S = fixture(), before = JSON.stringify(S), r = ask(S, 'What should I do first today?');
+  assert.equal(r.intent, 'prioritize'); assert.match(r.response.answer, /^Start with 1\. Call the bank \(6 days past its day\)/);
+  assert.ok(r.bundle.every(b => b.source_id.startsWith('task:'))); assert.equal(JSON.stringify(S), before);
+  assert.equal(intentOf('What should I do next week?'), 'draft_week');
+});
+test('search finds a word in tasks and, when allowed, in spending; turned-off sources are not searched', () => {
+  const S = fixture();
+  const r = ask(S, 'find bank'); assert.equal(r.intent, 'search'); assert.match(r.response.answer, /1 record mention "bank": 1 task/);
+  const m = ask(S, 'search for lunch'); assert.match(m.response.answer, /Lunch: 200/);
+  const off = ask(S, 'search for lunch', { allowed_sources: ['tasks'] }); assert.match(off.response.answer, /Nothing in your records mentions "lunch"/);
+  assert.match(ask(S, 'find').response.answer, /Tell me a word/);
+});
+test('search never reads health fields or day notes', () => { const r = ask(fixture(), 'find private note'); assert.match(r.response.answer, /^Nothing/); });
+test('a yearly summary adds money month by month and counts the whole year', () => {
+  const r = ask(fixture(), 'Summarize last year'); assert.equal(r.period.kind, 'last_year'); assert.equal(r.period.from, '2026-01-01');
+  assert.match(r.response.answer, /^2026: 1 task done and 1 evening check-in over 1 day with records, out of 365\. Across 1 month with money set, 9,000 EGP came in, 2,500 EGP was spent/);
+  const y = ask(fixture(), 'How did this year go?'); assert.equal(y.period.kind, 'this_year');
+});
