@@ -153,6 +153,6 @@ export async function resetDemo() {
   await boot({ ...opts, start: undefined });
 }
 // For the layout test page: the same preview, demo data only.
-export const testHooks = () => ({ sync, setNet, settle, pending, exportDemo, restorePreview, restoreSelected, makeConflict, conflictList, reset: resetDemo, ready, data: () => clone(state()) });
+export const testHooks = () => ({ sync, setNet, settle, pending, exportDemo, restorePreview, restoreSelected, makeConflict, conflictList, reset: resetDemo, otherDeviceChange, ready, data: () => clone(state()) });
 /** Close the store (used by the tests to act out closing and reopening the app). */
 export async function close() { await chain.catch(() => {}); await settle().catch(() => {}); eng?.stop(); eng = null; db?.close(); srv?.close(); bc?.close(); clearInterval(pullTimer); S = null; chain = Promise.resolve(); sync.conflict = null; sync.ready = false; }

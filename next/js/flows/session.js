@@ -1,14 +1,14 @@
 // Phase 5 workout mode. Guided (one set at a time, with timers) or manual (type what you did). Every change is saved at
 // once, so a session survives closing the app. Rest never starts the next set by itself. Stopping keeps what you did.
 import { state, update } from '../core/store.js';
-import { today, addDays, niceDate, shortDate } from '../core/time.js';
+import { today, addDays, niceDate, shortDate, dow } from '../core/time.js';
 import { uid, plural } from '../core/format.js';
 import { esc } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { banner, seg } from '../ui/components.js';
 import { figure } from '../ui/figures.js';
-import { EX, SLOTS, SESSIONS, SYMPTOMS, STAGES, training, planSession, readiness, upcoming, fits, setsDone, setsPlanned, exStatus } from '../calc/training.js';
+import { EX, SLOTS, SESSIONS, SYMPTOMS, STAGES, SAFE_XP, steadyBonus, training, programOn, planSession, planTemplate, readiness, upcoming, fits, setsDone, setsPlanned, exStatus, lastPerf, running } from '../calc/training.js';
 import { day, putDay, xpAdd, isLong, newDay } from '../screens/shared.js';
 
 const now = () => Date.now();
@@ -28,34 +28,46 @@ function alertEnd(t) {
 const put = (id, fn) => update(st => { const x = st.sessions[id]; if (x) fn(x, st); });
 
 /** Before a session: how you slept and feel, and any warning signs. Then start full, lighter, or move it. */
-export function openReadiness(key, date = today()) {
-  const S = state(), T = today(), d = day(T), plan = planSession(S, key), t = training(S);
-  const r0 = { sleep: d.sleep ?? null, energy: 'ok', sore: 'none', demanding: isLong(T), symptoms: [], mode: 'guided' };
-  openSheet({ title: `Before ${plan.name}`, wide: true, body: '<div id="rd"></div>', init: el => {
+/** The day's readiness answers, kept on the day so the recovery center can show them. */
+const keepCheck = (T, r0, r, o = {}) => putDay(T, x => { x.ready = { sleep: r0.sleep, energy: r0.energy, sore: r0.sore, demanding: r0.demanding, symptoms: r0.symptoms.length, advice: r.advice, at: now(), ...o }; });
+/** Thanks for a safe choice (resting when advised, or stopping when unwell): once a day at most. */
+export const safeXP = (st, T) => { const x = st.days[T] ||= newDay(T); if (x.safe) return 0; x.safe = true; xpAdd(x, 'body', SAFE_XP); return SAFE_XP; };
+/** A warning sign pauses the program until a doctor's clearance is recorded again. */
+const pauseForSign = (st, T, why) => { const t = training(st); if (t.cleared) st.training = { ...t, paused: { on: T, why } }; };
+export function openReadiness(key, date = today(), o = {}) {
+  const S = state(), T = today(), d = day(T), t = training(S), tpl = key === 'X' ? S.templates?.[o.tpl] : null;
+  if (key === 'X' && !tpl) return toast('That template is no longer here');
+  const plan = o.checkin ? { name: 'Readiness check-in', focus: 'How you feel today', ex: [] } : tpl ? planTemplate(S, { ...tpl, id: o.tpl }) : planSession(S, key);
+  const r0 = { sleep: d.sleep ?? null, energy: d.ready?.energy || 'ok', sore: d.ready?.sore || 'none', demanding: d.ready?.demanding ?? isLong(T), symptoms: [], mode: 'guided' };
+  openSheet({ title: o.checkin ? 'Readiness check-in' : `Before ${plan.name}`, wide: true, body: '<div id="rd"></div>', init: el => {
     const box = el.querySelector('#rd');
     const draw = () => { const r = readiness(r0), [say, cls] = SAY[r.advice], nx = upcoming({ ...state(), training: { ...t, moved: null } }, addDays(T, 1), 1, isLong)[0];
-      box.innerHTML = `<p class="sm mute">${esc(plan.focus)}. About ${plan.ex.length > 2 ? '30' : '25'} minutes.${t.cleared?.limits ? ` Your doctor's note: ${esc(t.cleared.limits)}.` : ''}</p>
+      box.innerHTML = `<p class="sm mute">${o.checkin ? 'A quick check of sleep, energy and soreness. It helps plan your next session and shows in your recovery history.' : `${esc(plan.focus)}. About ${plan.ex.length > 2 ? '30' : '25'} minutes.`}${t.cleared?.limits ? ` Your doctor's note: ${esc(t.cleared.limits)}.` : ''}</p>
         <div class="grid2" style="margin-top:10px"><label class="field"><span>Sleep last night (hours)</span><input class="input" id="rd-sleep" inputmode="decimal" value="${r0.sleep ?? ''}" placeholder="From your watch"></label>
         <div class="field"><span>A demanding day?</span>${seg('Demanding day', [['no', 'No'], ['yes', 'Yes']], r0.demanding ? 'yes' : 'no')}</div></div>
         <div class="field" style="margin-top:10px"><span>Energy</span>${seg('Energy', [['fresh', 'Fresh'], ['ok', 'OK'], ['tired', 'Tired'], ['very', 'Very tired']], r0.energy)}</div>
         <div class="field" style="margin-top:10px"><span>Soreness from training</span>${seg('Soreness', [['none', 'None'], ['some', 'A bit'], ['alot', 'A lot']], r0.sore)}</div>
         <fieldset class="field" style="margin-top:12px;border:0;padding:0"><legend class="sm"><b>Any of these today, at rest or when active?</b></legend>${SYMPTOMS.map((s, i) => `<label class="row nowrap sm" style="margin-top:6px"><input type="checkbox" data-sym="${i}" ${r0.symptoms.includes(i) ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('')}</fieldset>
         <div style="margin-top:14px">${banner(r.advice === 'stop' ? 'alert' : r.advice === 'full' ? 'check' : 'info', say, r.advice === 'stop' ? STOP_TEXT.replace('Stop now, sit or lie down and rest. ', 'Rest today. ') : r.why.length ? `Because of: ${r.why.join(', ').toLowerCase()}.` : 'Sleep, energy and soreness look fine.', '', cls)}</div>
-        ${r.advice === 'stop' ? '' : `<div class="field" style="margin-top:12px"><span>How to run it</span>${seg('Mode', [['guided', 'Guided, set by set'], ['manual', 'Manual, type what you did']], r0.mode)}</div>
-        <div class="col" style="gap:8px;margin-top:12px">${r.advice === 'rest' && nx ? `<button class="btn pri block" data-go="move" data-d="${nx.date}">Move it to ${esc(niceDate(nx.date))}</button>` : ''}
+        ${r.advice === 'stop' ? `<button class="btn pri block" data-go="sign" style="margin-top:12px">Rest today and pause training</button><p class="xs mute" style="margin-top:6px">Training stays paused until you record a doctor’s clearance again. Ticked by mistake? Untick it above.</p>` : o.checkin ? `<button class="btn pri block" data-go="save" style="margin-top:12px">Save check-in</button>${r.advice === 'rest' ? '<p class="xs mute" style="margin-top:6px">Resting today is a good choice. It earns the same small thanks as a session would, once a day.</p>' : ''}` : `<div class="field" style="margin-top:12px"><span>How to run it</span>${seg('Mode', [['guided', 'Guided, set by set'], ['manual', 'Manual, type what you did']], r0.mode)}</div>
+        <div class="col" style="gap:8px;margin-top:12px">${r.advice === 'rest' ? `<button class="btn pri block" data-go="rest">${nx && key !== 'X' ? `Rest today, move it to ${esc(niceDate(nx.date))}` : 'Rest today'}</button>` : ''}
         <button class="btn ${r.advice === 'full' ? 'pri' : r.advice === 'light' ? '' : 'ghost'} block" data-go="full">Start the full session</button>
         <button class="btn ${r.advice === 'light' ? 'pri' : ''} block" data-go="light">Start a lighter version (one set fewer)</button></div>`}`;
       box.querySelector('#rd-sleep').onchange = e => { const v = e.target.value.trim(); r0.sleep = v === '' || !(+v >= 0 && +v <= 16) ? null : +v; draw(); };
       box.querySelectorAll('.seg').forEach(g => g.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { const n = g.getAttribute('aria-label'), v = b.dataset.v; if (n === 'Energy') r0.energy = v; else if (n === 'Soreness') r0.sore = v; else if (n === 'Mode') r0.mode = v; else r0.demanding = v === 'yes'; draw(); }));
       box.querySelectorAll('[data-sym]').forEach(c => c.onchange = () => { const i = +c.dataset.sym; r0.symptoms = c.checked ? [...r0.symptoms, i] : r0.symptoms.filter(x => x !== i); draw(); });
       box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go;
-        if (g === 'move') { update(st => { st.training = { ...training(st), moved: { key, date: b.dataset.d } }; }); closeSheet(true); toast(`Moved to ${niceDate(b.dataset.d)}`); return; }
-        const id = startSession(key, { light: g === 'light', mode: r0.mode, readiness: { sleep: r0.sleep, energy: r0.energy, sore: r0.sore, demanding: r0.demanding, advice: r.advice } }); openRunner(id); });
+        if (g === 'sign') { keepCheck(T, r0, r); update(st => { pauseForSign(st, T, 'You noted a warning sign before a session.'); safeXP(st, T); }); closeSheet(true); toast('Rest today. Training is paused'); return; }
+        if (g === 'save') { keepCheck(T, r0, r); if (r.advice === 'rest') update(st => { safeXP(st, T); }); closeSheet(true); toast('Check-in saved'); return; }
+        if (g === 'rest') { keepCheck(T, r0, r, { rested: true }); update(st => { if (nx && key !== 'X') { const t1 = training(st); st.training = { ...t1, moved: { key, date: nx.date }, postponed: [...(t1.postponed || []), { key, from: T, to: nx.date, at: now() }].slice(-20) }; } safeXP(st, T); }); closeSheet(true); toast(nx && key !== 'X' ? `Rest today. Moved to ${niceDate(nx.date)}` : 'Rest today'); return; }
+        keepCheck(T, r0, r); const id = startSession(key, { light: g === 'light', mode: r0.mode, tpl: tpl ? { ...tpl, id: o.tpl } : null, readiness: { sleep: r0.sleep, energy: r0.energy, sore: r0.sore, demanding: r0.demanding, advice: r.advice } }); if (id) openRunner(id); });
     }; draw(); } });
 }
 export function startSession(key, o = {}) {
-  const id = 's' + uid(), T = today(), plan = planSession(state(), key, { light: o.light }), at = now();
-  update(st => { st.sessions ||= {}; st.sessions[id] = { date: T, key, name: plan.name, stage: plan.stage, mode: o.mode || 'guided', status: 'running', light: !!o.light, readiness: o.readiness || null, startedAt: at, pausedMs: 0, ex: plan.ex, cur: { i: 0, phase: 'ready', exStart: at } }; });
+  const S0 = state(); if (!programOn(S0)) { toast('The training program is off until medical clearance is recorded'); return null; }
+  const busy = running(S0); if (busy) return busy.id;
+  const id = 's' + uid(), T = today(), plan = key === 'X' ? planTemplate(S0, o.tpl, { light: o.light }) : planSession(S0, key, { light: o.light }), at = now();
+  update(st => { st.sessions ||= {}; st.sessions[id] = { date: T, key, name: plan.name, tpl: plan.tpl || null, strength: plan.strength, stage: plan.stage, mode: o.mode || 'guided', status: 'running', light: !!o.light, readiness: o.readiness || null, startedAt: at, pausedMs: 0, ex: plan.ex, cur: { i: 0, phase: 'ready', exStart: at } }; });
   return id;
 }
 
@@ -69,6 +81,8 @@ export function openRunner(id) {
       n.textContent = k === 'total' ? clock(totalMs(x)) : k === 'ex' ? clock(r - (c.exStart || r)) : k === 'set' ? clock(r - (c.setStart || r)) : clock(Math.max(0, (c.restEnd || r) - r)); });
     const c = x.cur || {}; if (c.phase === 'rest' && c.restEnd && ref(x) >= c.restEnd && alerted !== c.restEnd && x.status === 'running') { alerted = c.restEnd; alertEnd(training(state())); draw(); } };
   timer = setInterval(tick, 500);
+  const back = () => { if (document.visibilityState === 'visible' && box.isConnected) draw(); else if (!box.isConnected) document.removeEventListener('visibilitychange', back); };
+  document.addEventListener('visibilitychange', back);
   const go = fn => { put(id, fn); draw(); };
   function move(x, to) { const at = now(); x.cur = { i: to, phase: to >= x.ex.length ? 'finish' : 'ready', exStart: at }; }
   function draw() {
@@ -90,7 +104,7 @@ export function openRunner(id) {
     const e = x.ex[c.i], ex = EX[e.id], n = (e.sets || []).length, lad = SLOTS[e.slot].ladder, easier = lad.slice(0, lad.indexOf(e.id)).reverse();
     let h = `<section class="ss-ex"><div class="row between"><div><div class="xs mute">Exercise ${c.i + 1} of ${x.ex.length} · ${esc(SLOTS[e.slot].name)}</div><h3 style="margin:2px 0">${esc(ex.name)}</h3><div class="sm">Set ${Math.min(n + 1, e.planned)} of ${e.planned} · ${esc(target(e))}${e.kind === 'mins' ? '' : ` · leave ${STAGES[x.stage ?? 0].rir} in the tank`}</div>${e.subFor ? `<div class="xs mute">Easier option for ${esc(EX[e.subFor].name)}</div>` : ''}</div><div class="xs mute" style="text-align:end">This exercise<br><b class="num" data-t="ex">0:00</b></div></div>
       ${figure(e.id, ex.name, e.kind)}<details><summary class="sm">How to do it</summary><p class="sm">${esc(ex.how)}</p><ul class="xs">${ex.cues.map(q => `<li>${esc(q)}</li>`).join('')}</ul>${STAGES[x.stage ?? 0].tempo && e.kind === 'reps' ? `<p class="xs"><b>Tempo:</b> ${esc(STAGES[x.stage].tempo)}</p>` : ''}</details>
-      ${n ? `<div class="sets-done">${e.sets.map((s, j) => `<span class="chip ok">Set ${j + 1}: ${s.v}${unit(e)}</span>`).join('')}</div>` : ''}`;
+      ${prevLine(e, x)}${n ? `<div class="sets-done">${e.sets.map((s, j) => `<span class="chip ok">Set ${j + 1}: ${s.v}${unit(e)}</span>`).join('')}</div>` : ''}`;
     if (c.phase === 'ready' || c.phase === 'rest') {
       if (c.phase === 'rest') { const left = (c.restEnd || 0) - ref(x); h += `<div class="ss-rest ${left <= 0 ? 'over' : ''}" role="timer"><div class="xs">${left > 0 ? 'Rest' : 'Rest is over'}</div><b class="num huge" data-t="rest">${clock(Math.max(0, left))}</b>${left <= 0 ? '<p class="sm">Start the next set when you\u2019re ready.</p>' : ''}<div class="row" style="gap:6px;justify-content:center"><button class="btn sm" data-s="rest-" aria-label="15 seconds less rest">\u221215 s</button><button class="btn sm" data-s="rest+" aria-label="15 seconds more rest">+15 s</button></div></div>`; }
       if (n < e.planned) h += `<button class="btn pri block big-btn" data-s="start-set" ${x.status === 'paused' ? 'disabled' : ''}>${icon('play')} ${e.kind === 'hold' ? `Start hold ${n + 1}` : e.kind === 'mins' ? 'Start' : `Start set ${n + 1}`}</button>`;
@@ -106,11 +120,13 @@ export function openRunner(id) {
     const c = x.cur || {}, r = c.phase === 'rest' ? (c.restEnd || 0) - ref(x) : null;
     return `<div class="ss-rest sm" style="margin:10px 0">${r != null ? `<div class="xs">${r > 0 ? 'Rest' : 'Rest is over'}</div><b class="num" data-t="rest">${clock(Math.max(0, r))}</b>` : '<div class="xs">Rest timer</div>'}<div class="row" style="gap:6px;justify-content:center;margin-top:6px"><button class="btn sm" data-s="m-rest">${icon('timer')} Rest ${STAGES[x.stage ?? 0].rest} s</button>${r != null ? '<button class="btn ghost sm" data-s="m-rest-off">Clear</button>' : ''}</div></div>
       <div class="list">${x.ex.map((e, i) => { const ex = EX[e.id], lad = SLOTS[e.slot].ladder, easier = lad.slice(0, lad.indexOf(e.id)).reverse()[0];
-        return `<div class="item" style="display:block"><div class="row between nowrap"><div><b>${esc(ex.name)}</b><div class="xs mute">${e.planned} × ${esc(target(e))}${e.subFor ? ` · easier option for ${esc(EX[e.subFor].name)}` : ''}</div></div><span class="chip ${exStatus(e) === 'skipped' ? '' : exStatus(e) ? 'ok' : ''}">${esc({ completed: 'Done', partial: 'Partly', skipped: 'Skipped', substituted: 'Easier option', '': 'Not started' }[exStatus(e)])}</span></div>
+        return `<div class="item" style="display:block"><div class="row between nowrap"><div><b>${esc(ex.name)}</b><div class="xs mute">${e.planned} × ${esc(target(e))}${e.subFor ? ` · easier option for ${esc(EX[e.subFor].name)}` : ''}</div>${prevLine(e, x)}</div><span class="chip ${exStatus(e) === 'skipped' ? '' : exStatus(e) ? 'ok' : ''}">${esc({ completed: 'Done', partial: 'Partly', skipped: 'Skipped', substituted: 'Easier option', '': 'Not started' }[exStatus(e)])}</span></div>
         <div class="row" style="gap:6px;margin-top:6px">${Array.from({ length: e.planned }, (_, j) => `<input class="input num sm-in" data-m="${i}" data-j="${j}" inputmode="numeric" value="${e.sets[j]?.v ?? ''}" placeholder="${unit(e) || 'reps'}" aria-label="${esc(ex.name)}, set ${j + 1}" ${e.status === 'skipped' ? 'disabled' : ''}>`).join('')}</div>
         <div class="row" style="gap:6px;margin-top:6px">${e.status === 'skipped' ? `<button class="btn ghost sm" data-s="unskip" data-i="${i}">Undo skip</button>` : `${!e.sets.length ? `<button class="btn ghost sm" data-s="skip" data-i="${i}">Skip</button>` : ''}${easier && !e.sets.length ? `<button class="btn ghost sm" data-s="sub" data-i="${i}" data-to="${easier}">Easier</button>` : ''}`}${e.sets.length ? seg(`Technique, ${ex.name}`, [['good', 'Good'], ['unsure', 'Not sure'], ['poor', 'Poor']], e.tech || '').replace('class="seg"', `class="seg" data-tech="${i}"`) : ''}</div></div>`; }).join('')}</div>
       <button class="btn pri block" data-s="to-finish" style="margin-top:12px">Finish</button>${c.phase === 'finish' ? finishView(x) : ''}`;
   }
+  function prevLine(e, x) { const p = lastPerf(state(), e.id, e.slot); if (!p) return '<p class="xs mute prev">First time on this one.</p>';
+    return `<p class="xs mute prev">Last time (${esc(shortDate(p.date))}${p.id !== e.id ? `, ${esc(EX[p.id].name)}` : ''}): ${p.sets.join(', ')}${p.kind === 'hold' ? ' s' : p.kind === 'mins' ? ' min' : ''}. A guide, not a target.</p>`; }
   function finishView(x) {
     const f = x.feel || {};
     return `<section class="ss-ex" id="ss-fin"><h3>How was it?</h3><p class="sm mute">${plural(setsDone(x), 'set')} of ${setsPlanned(x)} planned.</p>
@@ -125,13 +141,16 @@ export function openRunner(id) {
   }
   function savedView(x) {
     const mins = Math.round(((x.endedAt || now()) - x.startedAt - (x.pausedMs || 0)) / 60000);
-    return `<div class="empty" style="padding-top:8px"><div class="ic" style="color:var(--body-ink)">${icon('check')}</div><h4>${x.status === 'done' ? 'Workout saved' : 'Saved what you did'}</h4><p class="sm">${plural(setsDone(x), 'set')} of ${setsPlanned(x)} in ${plural(Math.max(0, mins), 'minute')}.${x.xp ? ` +${x.xp} Body.` : ''}${x.status !== 'done' ? ' Nothing is taken away.' : ''}</p></div><div class="list">${x.ex.map(e => `<div class="kv"><span>${esc(EX[e.id].name)}</span><b>${esc({ completed: 'Done', partial: 'Partly done', skipped: 'Skipped', substituted: 'Easier option', '': 'Not done' }[exStatus(e)])}${e.sets.length ? ` · ${e.sets.map(s => s.v).join(', ')}${unit(e)}` : ''}</b></div>`).join('')}</div><button class="btn block" data-close-s style="margin-top:12px">Close</button>`;
+    return `<div class="empty" style="padding-top:8px"><div class="ic" style="color:var(--body-ink)">${icon('check')}</div><h4>${x.status === 'done' ? 'Workout saved' : 'Saved what you did'}</h4><p class="sm">${plural(setsDone(x), 'set')} of ${setsPlanned(x)} in ${plural(Math.max(0, mins), 'minute')}.${x.xp ? ` +${x.xp} Body.` : ''}${x.steadyXp ? ` +${x.steadyXp} for a steady week.` : ''}${x.safeXp ? ` +${x.safeXp} for stopping when you felt unwell.` : ''}${x.status !== 'done' ? ' Nothing is taken away.' : ''}</p></div><div class="list">${x.ex.map(e => `<div class="kv"><span>${esc(EX[e.id].name)}</span><b>${esc({ completed: 'Done', partial: 'Partly done', skipped: 'Skipped', substituted: 'Easier option', '': 'Not done' }[exStatus(e)])}${e.sets.length ? ` · ${e.sets.map(s => s.v).join(', ')}${unit(e)}` : ''}</b></div>`).join('')}</div><button class="btn block" data-close-s style="margin-top:12px">Close</button>`;
   }
   function end(x, st, how) {
+    if (!['running', 'paused'].includes(x.status)) return;
     const done = setsDone(x), T = x.date; x.endedAt = now(); if (x.status === 'paused') { x.pausedMs = (x.pausedMs || 0) + (now() - x.pauseAt); }
     x.status = how === 'save' ? (x.ex.every(e => e.status === 'skipped' || e.sets.length >= e.planned) && done ? 'done' : done ? 'partial' : 'stopped') : done ? 'partial' : 'stopped';
     x.xp = x.status === 'done' ? 30 : x.status === 'partial' ? 15 : 0; if (x.xp) xpAdd(st.days[T] ||= newDay(T), 'body', x.xp);
-    if (done) { const t = training(st); st.training = { ...t, seq: t.seq + 1, moved: null }; }
+    // A steady week: the second strength session in a week (Saturday to Friday) adds 20, once a week.
+    const bonus = steadyBonus(st, x); if (bonus) { xpAdd(st.days[T], 'body', bonus); x.steadyXp = bonus; }
+    if (done && x.key !== 'X') { const t = training(st); st.training = { ...t, seq: t.seq + 1, moved: null }; }
     x.ex.forEach(e => { e.status = exStatus(e); });
   }
   function bind(x) {
@@ -151,7 +170,7 @@ export function openRunner(id) {
       if (a === 'resume') return go(y => { const d = now() - y.pauseAt; y.pausedMs = (y.pausedMs || 0) + d; ['exStart', 'setStart', 'restEnd'].forEach(k => { if (y.cur[k]) y.cur[k] += d; }); y.status = 'running'; y.pauseAt = null; });
       if (a === 'ask-stop') { asking = 'stop'; return draw(); } if (a === 'no-stop') { asking = ''; return draw(); } if (a === 'unwell') { asking = 'unwell'; return draw(); }
       if (a === 'stop') { asking = ''; put(id, (y, st) => end(y, st, 'stop')); toast('Saved what you did'); return draw(); }
-      if (a === 'stop-unwell') { asking = ''; put(id, (y, st) => { end(y, st, 'stop'); y.unwell = true; st.training = { ...training(st), paused: { on: today(), why: 'You stopped a workout because you felt unwell.' } }; }); return draw(); }
+      if (a === 'stop-unwell') { asking = ''; put(id, (y, st) => { const was = y.status; end(y, st, 'stop'); if (['running', 'paused'].includes(was)) { y.unwell = true; pauseForSign(st, today(), 'You stopped a workout because you felt unwell.'); y.safeXp = safeXP(st, today()); } }); return draw(); }
       if (a === 'jump') return go(y => { if (y.mode === 'guided') move(y, i); });
       if (a === 'start-set') return go(y => { y.cur.phase = 'set'; y.cur.setStart = now(); y.cur.restEnd = null; });
       if (a === 'end-set') return go(y => { y.cur.phase = 'log'; y.cur.setEnd = now(); });

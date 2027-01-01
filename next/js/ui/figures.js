@@ -52,10 +52,11 @@ function frame(id, pose, label) {
   const d = P[id], props = (d.prop || '').split('+').filter(Boolean).map(k => PROPS[k] || (k === 'step' ? PROPS.step : '')).join('');
   return `<figure class="fig"><svg viewBox="0 0 120 70" aria-hidden="true"><g fill="none" stroke="var(--ink-2)" stroke-width="1.6" stroke-linecap="round">${props}<path d="M2 66.5h116" opacity=".5"/></g><g fill="none" stroke="var(--body-ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${body(pose)}</g></svg>${label ? `<figcaption>${esc(label)}</figcaption>` : ''}</figure>`;
 }
-export const hasFigure = id => !!P[id];
+export const hasFigure = id => !!(P[id] || P[ALIAS[id]]);
 /** The drawing for an exercise: start and end side by side, or one position for a hold. */
-export function figure(id, name, kind) {
-  const d = P[id]; if (!d) return '';
+const ALIAS = { briskwalk: 'walk' };
+export function figure(id0, name, kind) {
+  const id = P[id0] ? id0 : ALIAS[id0], d = P[id]; if (!d) return '';
   const two = d.poses.length > 1, lower = id === 'negative';
   return `<div class="figs" role="img" aria-label="${esc(name)}: ${two ? 'start and end position' : kind === 'hold' ? 'the position to hold' : 'how it looks'}">${frame(id, d.poses[0], two ? 'Start' : kind === 'hold' ? 'Hold' : '')}${two ? `<span class="fig-arrow" aria-hidden="true">\u2192</span>${frame(id, d.poses[1], lower ? 'Lower slowly' : 'End')}` : ''}</div>`;
 }

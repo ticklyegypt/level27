@@ -6,7 +6,7 @@ import { esc } from '../ui/dom.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { banner } from '../ui/components.js';
 import { pickable } from '../core/restore.js';
-const WHAT = { days: 'Day', tasks: 'Task', projects: 'Project', goals: 'Savings goal', months: 'Month', vision: 'Vision', ice: 'Ice box', career: 'Career step', weeks: 'Week plan', sessions: 'Workout', settings: 'Settings', meta: 'List' };
+const WHAT = { days: 'Day', tasks: 'Task', projects: 'Project', goals: 'Savings goal', months: 'Month', vision: 'Vision', ice: 'Ice box', career: 'Career step', weeks: 'Week plan', sessions: 'Workout', templates: 'Workout template', settings: 'Settings', meta: 'List' };
 const STATUS = { missing: ['Missing here', 'warn', 'In the backup but not on this device.'], older: ['Different', 'info', 'Last changed here before the backup was made.'], unknown: ['Different', 'info', 'No change time known here.'], newer: ['Changed after the backup', 'danger', 'Changed here after the backup was made, so it\u2019s probably the newer version.'], extra: ['Only here', '', 'Made after the backup. It stays.'], same: ['Same', 'ok', ''] };
 const when = ms => new Date(ms).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' });
 export function download(text, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }

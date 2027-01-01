@@ -141,3 +141,16 @@ main:focus, main:focus-visible { box-shadow: none; outline: none; }
 .stepper { display: flex; gap: 6px; align-items: center; } .stepper .input { text-align: center; max-width: 120px; font-size: var(--t-xl); } .stepper .btn { min-width: var(--tap); font-size: var(--t-xl); }
 .sm-in { width: 72px; text-align: center; }
 .sets-done { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+/* Phase 5 refinements: training calendar, library search, last-time line */
+button.item.cal-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; font: inherit; color: inherit; text-align: start; }
+button.item.cal-row.today .t { color: var(--blue); }
+.cal-cell .mk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+.cal-cell.mk-completed, .cal-cell.mk-recovery { background: var(--body-bg); } .cal-cell.mk-completed .mk-dot, .cal-cell.mk-recovery .mk-dot { background: var(--body); }
+.cal-cell.mk-partial { background: var(--warn-bg); } .cal-cell.mk-partial .mk-dot { background: var(--warn); }
+.cal-cell.mk-scheduled .mk-dot { background: var(--blue); } .cal-cell.mk-recovery-plan .mk-dot { background: var(--sky); }
+.cal-cell.mk-unavailable { background: repeating-linear-gradient(45deg, var(--soft), var(--soft) 4px, var(--card) 4px, var(--card) 8px); } .cal-cell.mk-unavailable .mk-dot { background: var(--ink-2); }
+.cal-cell.mk-postponed .mk-dot { background: transparent; border: 2px solid var(--ink-2); }
+.legend i[class^="mk-"] { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--ink-2); }
+.legend i.mk-completed { background: var(--body); } .legend i.mk-partial { background: var(--warn); } .legend i.mk-scheduled { background: var(--blue); } .legend i.mk-recovery-plan { background: var(--sky); } .legend i.mk-postponed { background: transparent; border: 2px solid var(--ink-2); }
+.ex-item[hidden] { display: none; }
+.prev { margin: 4px 0 0; }

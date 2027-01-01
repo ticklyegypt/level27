@@ -35,6 +35,7 @@ export const EX = {
   kneeside: { name: 'Knee side plank', kind: 'hold', side: true, how: 'On one forearm and the side of your knees, hips lifted. Hold, then switch sides.', cues: ['Hips forward', 'Elbow under the shoulder'] },
   sideplank: { name: 'Side plank', kind: 'hold', side: true, how: 'On one forearm and the side of your feet, body straight. Hold, then switch sides.', cues: ['Hips up and forward', 'Breathe'] },
   walk: { name: 'Easy walk', kind: 'mins', how: 'Walk at a pace where you can still talk in full sentences.', cues: ['Easy pace', 'Comfortable shoes'] },
+  briskwalk: { name: 'Brisk walk', kind: 'mins', how: 'Walk a little faster than easy: you can still talk, but not sing.', cues: ['Warm up with 3 easy minutes', 'Slow down if you get out of breath'] },
   mobility: { name: 'Mobility routine', kind: 'mins', how: 'Arm circles, hip circles, cat and cow, a hip flexor stretch and a chest stretch, slowly.', cues: ['No bouncing', 'Gentle stretch, never pain'] },
 };
 /** Each slot is a ladder of versions, easiest first. The program only ever suggests a step; you make it. */
@@ -48,7 +49,7 @@ export const SLOTS = {
   side: { name: 'Side core', ladder: ['kneeside', 'sideplank'] },
   shoulder: { name: 'Shoulders', ladder: ['inclinepush', 'pike'] },
   hangcore: { name: 'Hanging core', ladder: ['deadbug', 'kneeraise'] },
-  walk: { name: 'Walk', ladder: ['walk'] }, mobility: { name: 'Mobility', ladder: ['mobility'] },
+  walk: { name: 'Walk', ladder: ['walk', 'briskwalk'] }, mobility: { name: 'Mobility', ladder: ['mobility'] },
 };
 export const START_LEVELS = { push: 1, row: 0, bar: 0, squat: 1, hinge: 0, core: 0, side: 0, shoulder: 0, hangcore: 0, walk: 0, mobility: 0 };
 
@@ -73,7 +74,7 @@ export const SEQUENCE = s => s === 0 ? ['A', 'B'] : s === 5 ? ['T', 'A', 'B'] : 
 /** Training settings with defaults. Program stays off until medical clearance is recorded. */
 export function training(S) {
   const t = S.training || {};
-  return { cleared: null, paused: null, stage: 0, stageFrom: null, seq: 0, levels: { ...START_LEVELS }, days: S.settings?.trainDays || [2, 3, 4, 5], avoidLong: true, sound: false, vibrate: false, moved: null, baseline: null, ...t, levels: { ...START_LEVELS, ...(t.levels || {}) } };
+  return { cleared: null, paused: null, stage: 0, stageFrom: null, seq: 0, levels: { ...START_LEVELS }, days: S.settings?.trainDays || [2, 3, 4, 5], avoidLong: true, sound: false, vibrate: false, moved: null, baseline: null, off: [], postponed: [], schedLog: [], ...t, levels: { ...START_LEVELS, ...(t.levels || {}) } };
 }
 export const programOn = S => { const t = training(S); return !!t.cleared && !t.paused; };
 
@@ -97,11 +98,13 @@ export const setsPlanned = x => (x.ex || []).reduce((a, e) => a + (e.planned ?? 
 export const doneSessions = S => sessionList(S).filter(counted);
 export const running = S => sessionList(S).find(x => x.status === 'running' || x.status === 'paused') || null;
 /** The last day a strength session was done, and any session. */
-export function lastDone(S) { const d = doneSessions(S); return { any: d.at(-1)?.date || null, strength: d.filter(x => SESSIONS[x.key]?.strength).at(-1)?.date || null }; }
+export const isStrength = x => x.strength ?? !!SESSIONS[x.key]?.strength;
+export function lastDone(S) { const d = doneSessions(S); return { any: d.at(-1)?.date || null, strength: d.filter(isStrength).at(-1)?.date || null }; }
 /** Days a session can go on. Strength needs 2 days after the last strength session (about 48 hours), any session 1 day. */
-export function fits(S, key, date, { T, long = () => false, ignoreDay = false } = {}) {
-  const t = training(S), s = SESSIONS[key], L = lastDone(S);
+export function fits(S, key, date, { T, long = () => false, ignoreDay = false, strength } = {}) {
+  const t = training(S), s = SESSIONS[key] || { strength: strength ?? true }, L = lastDone(S);
   if (T && date < T) return { ok: false, why: 'That day has passed.' };
+  if (t.off.includes(date)) return { ok: false, why: 'You marked this day as unavailable.' };
   if (doneSessions(S).some(x => x.date === date)) return { ok: false, why: 'You already trained that day. One session a day at most.' };
   if (s.strength && L.strength && diffDays(L.strength, date) < 2) return { ok: false, why: `Your last strength session was ${diffDays(L.strength, date) === 0 ? 'that day' : 'the day before'}. Leave a day in between to recover.` };
   if (L.any && diffDays(L.any, date) < 1) return { ok: false, why: 'You already trained that day.' };
@@ -154,13 +157,13 @@ export function slotAdvice(S, slot) {
 }
 /** The checks for moving on from the current stage. Nothing moves until you press the button. */
 export function stageChecks(S, T) {
-  const t = training(S), st = STAGES[t.stage], inStage = doneSessions(S).filter(x => x.stage === t.stage), checks = [];
-  checks.push({ k: 'sessions', label: `${st.minDone} sessions in this stage`, ok: inStage.length >= st.minDone, have: `${inStage.length} of ${st.minDone}` });
+  const t = training(S), st = STAGES[t.stage], inStage = doneSessions(S).filter(x => x.stage === t.stage && isStrength(x)), checks = [];
+  checks.push({ k: 'sessions', label: `${st.minDone} strength sessions in this stage`, ok: inStage.length >= st.minDone, have: `${inStage.length} of ${st.minDone}` });
   if (st.weeks) { const wk = [0, 1, 2].map(i => inStage.filter(x => diffDays(x.date, T) >= i * 7 && diffDays(x.date, T) < i * 7 + 7).length); checks.push({ k: 'weeks', label: `At least 2 sessions in each of the last ${st.weeks} weeks`, ok: wk.every(n => n >= 2), have: wk.reverse().join(', ') }); }
   const mains = ['push', 'squat', 'row', 'bar', 'core'].filter(s => inStage.some(x => x.ex?.some(e => e.slot === s)));
   const techOk = mains.filter(s => { const l = slotLog(S, s).filter(y => y.x.stage === t.stage).at(-1); return l?.e.tech === 'good'; });
   checks.push({ k: 'tech', label: 'Technique rated good on each main movement', ok: mains.length > 0 && techOk.length === mains.length, have: `${techOk.length} of ${mains.length || 5}` });
-  const recent = doneSessions(S).filter(x => diffDays(x.date, T) <= 14), pain = recent.some(x => x.feel?.pain), sore = recent.slice(-3).filter(x => x.recovery === 'very').length;
+  const recent = doneSessions(S).filter(x => isStrength(x) && diffDays(x.date, T) <= 14), pain = recent.some(x => x.feel?.pain), sore = recent.slice(-3).filter(x => x.recovery === 'very').length;
   checks.push({ k: 'recovery', label: 'No pain in the last two weeks, recovering well', ok: !pain && sore < 2, have: pain ? 'Pain noted' : sore >= 2 ? 'Very sore after recent sessions' : 'Yes' });
   if (st.topTwice) { const top = mains.filter(s => slotLog(S, s).filter(y => y.x.stage === t.stage).slice(-2).filter(y => topHit(y.e)).length === 2); checks.push({ k: 'top', label: 'Top of the range twice on each main movement', ok: mains.length > 0 && top.length === mains.length, have: `${top.length} of ${mains.length || 5}` }); }
   return { stage: st, checks, ready: checks.every(c => c.ok), next: STAGES[t.stage + 1] || null };
@@ -177,3 +180,155 @@ export const duration = x => x.endedAt && x.startedAt ? Math.max(0, Math.round((
 /** Days trained, from V2 sessions and V1 workouts. */
 export const trainedOn = (S, date) => !!S.days?.[date]?.workout?.done || doneSessions(S).some(x => x.date === date);
 export const exStatus = e => e.status === 'skipped' ? 'skipped' : (e.sets || []).length === 0 ? '' : (e.sets || []).length >= (e.planned || 1) ? (e.subFor ? 'substituted' : 'completed') : 'partial';
+
+// --- Phase 5 refinements ---
+/** Library details for every exercise: muscles, equipment, common mistakes and safety limits. */
+const BAR = 'Check the bar is fixed firmly before each session. Step down, don\u2019t drop.';
+export const INFO = {
+  wallpush: ['Chest, shoulders, triceps', 'A wall', ['Hips sagging', 'Elbows flared straight out'], 'Stand on a floor that isn\u2019t slippery.'],
+  inclinepush: ['Chest, shoulders, triceps', 'A sturdy table, counter or bed edge', ['Only going halfway down', 'Head pushing forward'], 'Check the surface can\u2019t slide or tip.'],
+  kneepush: ['Chest, shoulders, triceps, core', 'A mat', ['Bending at the hips', 'Hands too far forward'], 'Pad your knees.'],
+  pushup: ['Chest, shoulders, triceps, core', 'None', ['Hips sagging or lifting', 'Half reps'], 'Stop if your wrists or shoulders hurt.'],
+  declinepush: ['Upper chest, shoulders, triceps, core', 'A low step or chair', ['Lower back arching', 'Feet too high too soon'], 'Use a step that can\u2019t move.'],
+  pike: ['Shoulders, triceps', 'None', ['Elbows flaring out', 'Dropping fast toward your head'], 'Keep the range small at first. Skip it if your shoulders hurt.'],
+  rowbent: ['Upper back, biceps, back of the shoulders', 'A sturdy table', ['Pulling with your neck', 'Hips dropping'], 'Test the table first: it must not tip or slide.'],
+  row: ['Upper back, biceps, back of the shoulders, core', 'A sturdy table', ['Hips dropping', 'Jerking up'], 'Test the table first: it must not tip or slide.'],
+  rowfeet: ['Upper back, biceps, core', 'A sturdy table and a chair', ['Hips dropping', 'Rushing the lowering'], 'Test the table and chair first.'],
+  hang: ['Grip, shoulders, upper back', 'Pull-up bar', ['Shrugging up to the ears', 'Letting go suddenly'], BAR],
+  scap: ['Lower trapezius, lats, grip', 'Pull-up bar', ['Bending the arms', 'Swinging'], BAR],
+  negative: ['Lats, biceps, grip', 'Pull-up bar and a steady box or chair', ['Dropping fast instead of lowering', 'Jumping up to the top'], BAR + ' Stop if your elbows or shoulders hurt.'],
+  chinup: ['Lats, biceps, grip', 'Pull-up bar', ['Swinging', 'Half reps'], BAR],
+  pullup: ['Lats, upper back, grip', 'Pull-up bar', ['Swinging', 'Half reps'], BAR],
+  kneeraise: ['Lower belly, hip flexors, grip', 'Pull-up bar', ['Swinging', 'Arching the back'], BAR],
+  chairsquat: ['Thighs, glutes', 'A steady chair', ['Pushing up with your hands', 'Knees falling inward'], 'Use a chair that can\u2019t roll.'],
+  squat: ['Thighs, glutes', 'None', ['Heels lifting', 'Knees falling inward'], 'Go only as low as feels comfortable.'],
+  revlunge: ['Thighs, glutes, balance', 'None, or a wall for balance', ['Front knee falling inward', 'Leaning far forward'], 'Hold a wall if your balance is unsure.'],
+  splitsquat: ['Thighs, glutes', 'None', ['Front heel lifting', 'Back knee dropping hard'], 'Lower gently.'],
+  bridge: ['Glutes, back of the thighs', 'A mat', ['Arching the lower back', 'Pushing through the toes'], 'Stop if your back hurts.'],
+  singlebridge: ['Glutes, back of the thighs', 'A mat', ['One hip dropping', 'Rushing'], 'Stop if your back hurts.'],
+  deadbug: ['Deep core', 'A mat', ['Lower back lifting off the floor', 'Moving fast'], 'Keep breathing normally.'],
+  kneeplank: ['Core, shoulders', 'A mat', ['Hips too high', 'Holding your breath'], 'Stop before your shape breaks.'],
+  plank: ['Core, shoulders', 'A mat', ['Hips sagging', 'Holding your breath'], 'Stop before your hips sag.'],
+  hollow: ['Core', 'A mat', ['Lower back lifting', 'Straining the neck'], 'Bend your knees to make it easier.'],
+  kneeside: ['Side core, hips', 'A mat', ['Hips dropping', 'Rolling forward'], 'Stop if your shoulder hurts.'],
+  sideplank: ['Side core, hips, shoulders', 'A mat', ['Hips dropping', 'Rolling forward'], 'Stop if your shoulder hurts.'],
+  walk: ['Heart and lungs, legs', 'Comfortable shoes', ['Starting too fast'], 'Stop and rest if you feel unwell.'],
+  briskwalk: ['Heart and lungs, legs', 'Comfortable shoes', ['A pace so fast you can\u2019t talk'], 'You should still be able to talk in sentences.'],
+  mobility: ['Hips, shoulders and spine', 'A mat', ['Bouncing into a stretch', 'Stretching into pain'], 'Gentle only: a stretch, never pain.'],
+};
+export const info = id => { const [muscles, equip, mistakes, safety] = INFO[id] || ['', '', [], '']; return { muscles, equip, mistakes, safety }; };
+/** Where an exercise sits: its movement, the easier and the harder version. */
+export function ladderOf(id) { const k = Object.keys(SLOTS).find(s => SLOTS[s].ladder.includes(id) && !['shoulder', 'hangcore'].includes(s)) || Object.keys(SLOTS).find(s => SLOTS[s].ladder.includes(id)); const lad = SLOTS[k].ladder, i = lad.indexOf(id); return { slot: k, step: i + 1, of: lad.length, easier: lad[i - 1] || null, harder: lad[i + 1] || null }; }
+/** Search the library by name, movement, muscle or equipment. */
+export function searchEx(q) { const w = q.trim().toLowerCase(); return Object.keys(EX).filter(id => !w || [EX[id].name, SLOTS[ladderOf(id).slot].name, ...Object.values(info(id)).flat()].join(' ').toLowerCase().includes(w)); }
+
+/** The last time you did this exercise (or, failing that, this movement): the date and each set. */
+export function lastPerf(S, id, slot, before = '9999') {
+  const rows = doneSessions(S).filter(x => x.date < before || x.status !== 'running').reverse();
+  for (const want of [e => e.id === id, e => e.slot === slot]) for (const x of rows) { const e = (x.ex || []).find(y => want(y) && y.status !== 'skipped' && (y.sets || []).length); if (e) return { date: x.date, id: e.id, kind: e.kind, sets: e.sets.map(v => v.v) }; }
+  return null;
+}
+/** Best single set for each exercise you have done, with the day. V1 push-ups count as push-ups. */
+export function personalBests(S) {
+  const best = {};
+  for (const x of doneSessions(S)) for (const e of x.ex || []) { if (e.status === 'skipped' || e.kind === 'mins') continue; for (const v of e.sets || []) if (!best[e.id] || v.v > best[e.id].v) best[e.id] = { id: e.id, v: v.v, kind: e.kind, date: x.date }; }
+  for (const d of Object.values(S.days || {})) if (d.workout?.push != null && (!best.pushup || d.workout.push > best.pushup.v)) best.pushup = { id: 'pushup', v: d.workout.push, kind: 'reps', date: d.date, v1: true };
+  return Object.values(best).sort((a, b) => EX[a.id].name.localeCompare(EX[b.id].name));
+}
+/** Strength sessions, easy days and logged activities per week (Saturday to Friday), the last n weeks. */
+export function weekCounts(S, T, n = 8) {
+  const start = addDays(T, -((dow(T) + 1) % 7)), weeks = Array.from({ length: n }, (_, i) => addDays(start, -7 * (n - 1 - i)));
+  return weeks.map(from => { const to = addDays(from, 6), inW = doneSessions(S).filter(x => x.date >= from && x.date <= to);
+    return { from, strength: inW.filter(isStrength).length, easy: inW.filter(x => x.key === 'C').length, logged: sessionList(S).filter(x => x.key === 'log' && x.date >= from && x.date <= to).length }; });
+}
+/** Walking, mobility and logged activity, kept apart from strength progression. */
+export function movementSummary(S, T, days = 28) {
+  const from = addDays(T, -(days - 1)), mins = { walk: 0, mobility: 0, log: 0 };
+  for (const x of sessionList(S).filter(x => x.date >= from && x.date <= T)) {
+    if (x.key === 'log') { mins.log += x.mins || 0; continue; }
+    if (!counted(x)) continue;
+    for (const e of x.ex || []) if (e.kind === 'mins' && e.status !== 'skipped') mins[e.slot === 'mobility' ? 'mobility' : 'walk'] += (e.sets || []).reduce((a, v) => a + (v.v || 0), 0);
+  }
+  return { days, ...mins, easyDays: doneSessions(S).filter(x => x.key === 'C' && x.date >= from).length };
+}
+/** A month of training in numbers, for the monthly report. No targets, no scores. */
+export function monthReport(S, mk) {
+  const inM = x => x.date.slice(0, 7) === mk, all = sessionList(S).filter(inM), done = doneSessions(S).filter(inM), strength = done.filter(isStrength);
+  const mins = done.map(duration).filter(v => v != null), pbs = personalBests(S).filter(p => p.date.slice(0, 7) === mk);
+  return { mk, sessions: done.length, strength: strength.length, easy: done.filter(x => x.key === 'C').length, partial: done.filter(x => x.status === 'partial').length, stopped: all.filter(x => x.status === 'stopped').length, logged: all.filter(x => x.key === 'log').length,
+    setsDone: strength.reduce((a, x) => a + setsDone(x), 0), setsPlanned: strength.reduce((a, x) => a + setsPlanned(x), 0), minutes: mins.reduce((a, v) => a + v, 0), pbs,
+    effort: strength.map(x => x.feel?.effort).filter(Boolean), pain: strength.filter(x => x.feel?.pain).length, sore: strength.filter(x => x.recovery === 'very').length,
+    v1: Object.values(S.days || {}).filter(d => d.date?.slice(0, 7) === mk && d.workout?.done).length };
+}
+
+// --- Custom templates: your own mix of the program's movements, inside its limits ---
+export const TEMPLATE_SLOTS = ['push', 'row', 'bar', 'squat', 'hinge', 'core', 'side', 'shoulder', 'hangcore', 'walk', 'mobility'];
+/** Checks a template against the program: only program movements, at most stage sets + 1 (and 4), 1 to 8 movements. */
+export function checkTemplate(tpl) {
+  if (!tpl?.name?.trim()) return 'Give the template a name.';
+  if (!Array.isArray(tpl.slots) || !tpl.slots.length) return 'Pick at least one movement.';
+  if (tpl.slots.length > 8) return 'Eight movements at most.';
+  if (tpl.slots.some(x => !TEMPLATE_SLOTS.includes(x.slot))) return 'Only the program\u2019s movements can go in a template.';
+  return '';
+}
+/** A template becomes a session on the version you're on now, with the stage's reps and rest. Never a harder version. */
+export function planTemplate(S, tpl, o = {}) {
+  const t = training(S), st = STAGES[t.stage], cap = Math.min(4, st.sets + 1);
+  const ex = tpl.slots.map(({ slot, sets }) => { const p = planSlot(slot, t.stage, t.levels[slot], { light: o.light }); const n = p.kind === 'mins' ? 1 : Math.max(1, Math.min(cap, (sets || p.sets) - (o.light ? 1 : 0))); return { ...p, sets: [], planned: n, status: '' }; });
+  return { key: 'X', tpl: tpl.id || null, name: tpl.name.trim(), focus: tpl.slots.map(x => SLOTS[x.slot].name).join(', '), strength: tpl.slots.some(x => !['walk', 'mobility'].includes(x.slot)), stage: t.stage, light: !!o.light, ex };
+}
+
+// --- Calendar ---
+/** What a day looks like in the training calendar: done, partly done, stopped early, planned, easy day, moved away, unavailable. */
+export function dayMarks(S, date, up = []) {
+  const t = training(S), out = [];
+  for (const x of sessionList(S).filter(x => x.date === date)) {
+    if (x.key === 'log') out.push({ kind: 'activity', label: x.name });
+    else if (x.status === 'running' || x.status === 'paused') out.push({ kind: 'running', label: x.name });
+    else out.push({ kind: x.status === 'done' ? (x.key === 'C' ? 'recovery' : 'completed') : x.status === 'partial' ? 'partial' : 'stopped', label: x.name, id: x.id });
+  }
+  for (const u of up.filter(u => u.date === date)) out.push({ kind: u.key === 'C' ? 'recovery-plan' : 'scheduled', label: SESSIONS[u.key].name, key: u.key });
+  for (const p of (t.postponed || []).filter(p => p.from === date && p.to !== date)) out.push({ kind: 'postponed', label: `${SESSIONS[p.key]?.name || 'Session'} moved to ${p.to.slice(5)}` });
+  if (t.off.includes(date)) out.push({ kind: 'unavailable', label: 'Unavailable' });
+  return out;
+}
+/** A change to the schedule, kept so it can be undone (the last 10). */
+export function withSchedule(t, patch, note) {
+  const before = { moved: t.moved || null, off: [...(t.off || [])], postponed: [...(t.postponed || [])] };
+  return { ...t, ...patch, schedLog: [...(t.schedLog || []), { at: Date.now(), note, before }].slice(-10) };
+}
+export function undoSchedule(t) { const last = (t.schedLog || []).at(-1); if (!last) return t; return { ...t, ...last.before, schedLog: t.schedLog.slice(0, -1) }; }
+/** What the next sessions would be if the next one moved to this day. Nothing changes until you confirm. */
+export function previewMove(S, T, date, long = () => false, n = 4) {
+  const nx = upcoming(S, T, 1, long)[0]; if (!nx) return null;
+  const t = training(S), S2 = { ...S, training: { ...t, moved: { key: nx.key, date } } };
+  return { from: nx, after: upcoming(S2, T, n, long) };
+}
+
+// --- XP for consistency and safe choices ---
+/** Resting when the check says to, or stopping because you feel unwell, earns the same small thanks once a day. */
+export const SAFE_XP = 10;
+/** A steady week (two strength sessions, Saturday to Friday) earns a small bonus once a week. More sessions earn no more. */
+export const STEADY_XP = 20;
+/** The steady-week bonus for a session that was just saved: 20 once a week, from the second strength session on. */
+export function steadyBonus(st, x) {
+  if (!x.xp || !isStrength(x)) return 0; const T = x.date, from = addDays(T, -((dow(T) + 1) % 7)), t = training(st);
+  const n = Object.values(st.sessions || {}).filter(y => y !== x && isStrength(y) && ['done', 'partial'].includes(y.status) && y.date >= from && y.date <= T).length + 1;
+  if (n < 2 || (t.steady || []).includes(from)) return 0; st.training = { ...t, steady: [...(t.steady || []), from].slice(-60) }; return STEADY_XP;
+}
+
+// --- Export ---
+const csvCell = v => { const x = v == null ? '' : String(v); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+/** Every workout and logged activity as rows: one row per set. Nothing is left out or rounded. */
+export function historyCSV(S) {
+  const rows = [['date', 'session', 'status', 'mode', 'stage', 'exercise', 'version', 'planned_sets', 'set', 'value', 'unit', 'exercise_status', 'easier_option_for', 'technique', 'effort', 'pain', 'minutes', 'recovery_next_day', 'note']];
+  for (const x of sessionList(S)) {
+    const base = [x.date, x.name, x.status, x.mode || '', x.key === 'log' ? '' : STAGES[x.stage ?? 0]?.name || ''];
+    const tail = [x.feel?.effort ?? '', x.feel?.pain == null ? '' : x.feel.pain ? 'yes' : 'no', x.key === 'log' ? x.mins : duration(x) ?? '', x.recovery || '', x.feel?.note || ''];
+    if (x.key === 'log' || !(x.ex || []).length) { rows.push([...base, '', '', '', '', '', '', '', '', '', ...tail]); continue; }
+    for (const e of x.ex) { const u = e.kind === 'hold' ? 'seconds' : e.kind === 'mins' ? 'minutes' : 'reps', sets = (e.sets || []).length ? e.sets : [null];
+      sets.forEach((v, j) => rows.push([...base, SLOTS[e.slot]?.name || e.slot, EX[e.id]?.name || e.id, e.planned ?? '', v ? j + 1 : '', v ? v.v : '', u, exStatus(e) || 'not done', e.subFor ? EX[e.subFor]?.name : '', e.tech || '', ...tail])); }
+  }
+  for (const d of Object.values(S.days || {}).filter(d => d.workout?.done).sort((a, b) => a.date.localeCompare(b.date))) rows.push([d.date, d.workout.type || 'Workout', 'done', 'first version', '', 'Push', 'Push-up', '', d.workout.push != null ? 1 : '', d.workout.push ?? '', 'reps', '', '', '', '', '', '', '', '']);
+  return rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+}
