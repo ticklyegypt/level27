@@ -12,4 +12,4 @@ Also required for restore: preview and pick single damaged records, never overwr
 
 Deferred: automatic Google Drive backup, while independent encrypted backups stay available.
 
-Status on Jan 1, 2027: all five open.
+Status on Jan 1, 2027 (after Phase 5): all five open. Phase 5 made no database change.

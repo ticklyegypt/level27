@@ -2,6 +2,54 @@
 
 The V2 preview lives only in /next. The live app at the root is not changed by any entry here.
 
+## Phase 5: Body, an adaptive training program (Jan 1, 2027, preview only)
+
+### Phase 4 decisions applied
+- Friday check-in: next week's priorities become tasks only after "Add them as tasks?" is confirmed.
+- Ideas for today: three on long days, six on other days.
+- Reminders on a task with no due day need a reminder day and a reminder time.
+- Restore: nothing is ticked at first. "Select all" shows what it would pick and asks before ticking.
+
+### Training program
+- Off until medical clearance is recorded (a tick, the date, optional doctor and limits). Until then: log an activity, browse the exercises, keep sleep and steps.
+- Warning signs listed on the Body screen. Any sign before a session means no training that day. "I feel unwell" during a session stops it, saves what was done and pauses the program until clearance is recorded again.
+- Six stages: Foundation, Consistency, Endurance, Strength, Movement technique, Performance review. Moving on needs the checks to pass and a press of the button. Going back a stage is always possible.
+- Bodyweight and pull-up bar exercises in ladders from easiest to hardest, each with line drawings and an easier option.
+- Sessions follow a sequence (A, B, and easy C days), not fixed weekdays. Strength sessions are at least 2 days apart. A missed session stays next and is never doubled. Moving a session only offers days that keep the recovery time, and long days can be avoided.
+- Readiness check before each session: sleep, demanding day, energy, soreness, warning signs. Advice is full, lighter, rest or stop.
+- Level changes are only suggested, from technique, effort and reps in the last two sessions. Nothing changes until "Use it" is pressed.
+
+### Workout
+- Guided mode (one set at a time) and manual mode (type the sets).
+- Total, exercise and set timers, and a rest countdown that can be changed by 15 seconds.
+- Rest never starts the next set by itself. The app waits for "Start set".
+- Pause, resume and stop at any time. Stopping saves the session as partly done with no penalty. An unfinished session survives closing the app.
+- Each exercise is done, partly done, skipped or swapped for an easier version.
+- Optional sound and vibration at the end of rest.
+- After the session: effort 1 to 10, any pain, a note. Recovery is asked the next day.
+
+### Progress
+- History of real sessions (first-version workouts included), reps and holds over time for each exercise, planned against done sets, session time, and effort and recovery.
+- No body measurements, photos or appearance ratings.
+
+### Research
+- Sources and how each is used: docs/training-references.md.
+
+### Database changes
+- None. Part B was not run. The live app was not changed.
+
+### Tests
+- Browser interaction tests: 53 of 53 (11 new for Body, plus reminder day, Friday confirm and restore Select all).
+- Layout check: all 15 screens pass at 360, 390, 768, 1280 and 1600 px.
+- Node tests: store 9 of 9, screens 22 of 22, training logic 16 of 16.
+
+### Known limits
+- Timers, sound and vibration work only while the app is open.
+- The preview's account is a stand-in inside the browser.
+- The drawings are simple line drawings, not videos.
+- The guidance is for adults aged 18 to 64.
+- The launch blockers in LAUNCH-BLOCKERS.md are still open.
+
 ## Phase 4: Today and Plan (Jan 1, 2027, preview only)
 
 ### Today
