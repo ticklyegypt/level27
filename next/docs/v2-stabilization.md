@@ -65,3 +65,9 @@ and the production database and sign-in settings were not touched. All tests use
 
 ## Rollback
 The branch is separate; deleting it changes nothing live. After a merge, `git revert` the merge commit; no data moves either way.
+
+## Review, Jan 1 late evening: the Supabase library is hosted with the app
+The account page loaded `supabase-js` from cdn.jsdelivr.net with no hash check, and its security policy allowed
+scripts from anywhere on that CDN. The same version (2.119.2, from npm, unchanged) is now in `next/vendor/supabase/`,
+its hash is recorded and tested, and the page allows scripts from its own site only. One less outside site can change
+the code that holds your sign-in. `test/app/vendor.test.mjs`, 3 of 3.
