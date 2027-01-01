@@ -24,6 +24,6 @@ document.getElementById('all').onclick = async () => { const res = []; for (cons
 frames.forEach(f => f.src = 'index.html' + sel.value);
 if (!AUTO) setTimeout(async () => report(frames.map((f, i) => ({ w: W[i], probs: check(f) })), sel.value), 1500);
 
-document.getElementById('it').onclick = async () => { const { runInteractionTests } = await import('./selftest.js?v=17'); const ol = document.getElementById('itout'); const show = rs => { ol.innerHTML = rs.map(([p, n]) => `<li class="${p ? 'good' : 'bad'}">${p ? 'Pass' : 'FAIL'}: ${n.replace(/</g, '&lt;')}</li>`).join(''); }; const rs = await runInteractionTests(frames.at(-1), show); const f = rs.filter(r => !r[0]).length; out.className = f ? 'bad' : 'good'; out.textContent = `Interaction tests: ${rs.length - f} of ${rs.length} pass`; window.IT = out.textContent; };
+document.getElementById('it').onclick = async () => { const { runInteractionTests } = await import('./selftest.js?v=18'); const ol = document.getElementById('itout'); const show = rs => { ol.innerHTML = rs.map(([p, n]) => `<li class="${p ? 'good' : 'bad'}">${p ? 'Pass' : 'FAIL'}: ${n.replace(/</g, '&lt;')}</li>`).join(''); }; const rs = await runInteractionTests(frames.at(-1), show); const f = rs.filter(r => !r[0]).length; out.className = f ? 'bad' : 'good'; out.textContent = `Interaction tests: ${rs.length - f} of ${rs.length} pass`; window.IT = out.textContent; };
 
 if (AUTO) setTimeout(async () => { await document.getElementById('it').onclick(); }, 1500);

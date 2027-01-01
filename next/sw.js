@@ -1,7 +1,7 @@
 // Preview service worker. Its scope is /next/ only, so it never touches the live app at the root,
 // its push reminders or its data. It keeps the preview's own files (fonts included) for offline use.
 // It makes no requests of its own to any other site and stores nothing but copies of these files.
-const CACHE = 'l27v2-preview-5';
+const CACHE = 'l27v2-preview-6';
 const FONTS = ['inter-latin-400-normal', 'inter-latin-500-normal', 'inter-latin-600-normal', 'inter-latin-700-normal',
   'plus-jakarta-sans-latin-600-normal', 'plus-jakarta-sans-latin-700-normal', 'plus-jakarta-sans-latin-800-normal'].map(f => `./fonts/${f}.woff2`);
 

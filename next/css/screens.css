@@ -115,3 +115,29 @@ main:focus, main:focus-visible { box-shadow: none; outline: none; }
 @media (max-width: 520px) { .plan-bar { flex-wrap: wrap; } .plan-bar .input { max-width: none !important; width: 100%; } }
 .banners { display: grid; gap: 10px; } @media (min-width: 1100px) { .banners { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); } } .banners .banner { margin: 0; }
 .banner > .grow { flex: 1 1 220px; min-width: 0; }
+/* Phase 5: Body training */
+.figs { display: flex; align-items: center; gap: 6px; margin: 10px 0 6px; }
+.fig { flex: 1 1 0; margin: 0; background: var(--soft); border-radius: var(--r-md); padding: 6px 6px 4px; min-width: 0; }
+.fig svg { display: block; width: 100%; height: auto; max-height: 120px; }
+.fig figcaption { font-size: var(--t-xs); color: var(--ink-2); text-align: center; margin-top: 2px; }
+.fig-arrow { color: var(--ink-2); font-size: 18px; flex: 0 0 auto; }
+.lib summary { padding: 10px 0; cursor: pointer; min-height: var(--tap); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lib + .lib { border-top: 1px solid var(--line); }
+.lib-item.on { background: var(--body-bg); border-radius: var(--r-md); padding-inline: 10px; }
+.stage-dot { flex: 1 1 0; height: 6px; border-radius: 3px; background: var(--line); }
+.stage-dot.done { background: var(--body); opacity: .5; } .stage-dot.on { background: var(--body); }
+.ss-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.num.big { font-size: var(--t-2xl); } .num.huge { font-size: var(--t-4xl); line-height: 1.1; display: block; }
+.ss-steps { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+.ss-step { min-width: var(--tap); min-height: var(--tap); border-radius: var(--r-pill); border: 1.5px solid var(--line); background: var(--card); font-weight: 700; color: var(--ink-2); cursor: pointer; }
+.ss-step.on { border-color: var(--body); color: var(--body-ink); box-shadow: var(--focus); }
+.ss-step.st-completed, .ss-step.st-substituted { background: var(--body-bg); border-color: var(--body); color: var(--body-ink); }
+.ss-step.st-partial { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.ss-step.st-skipped { text-decoration: line-through; opacity: .7; }
+.ss-ex { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s4); margin-top: 6px; }
+.ss-rest { text-align: center; background: var(--soft); border-radius: var(--r-lg); padding: var(--s3); margin: 10px 0; }
+.ss-rest.over { background: var(--ok-bg); }
+.big-btn { min-height: 56px; font-size: var(--t-lg); margin-top: 8px; }
+.stepper { display: flex; gap: 6px; align-items: center; } .stepper .input { text-align: center; max-width: 120px; font-size: var(--t-xl); } .stepper .btn { min-width: var(--tap); font-size: var(--t-xl); }
+.sm-in { width: 72px; text-align: center; }
+.sets-done { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }

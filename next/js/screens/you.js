@@ -11,11 +11,12 @@ import { AREAS, AREA_KEYS, totals, totalXP, statOf, levelOf, overall, keptWeeks,
 import { goalPlan } from '../calc/money.js';
 import { streaks, habitStats } from '../calc/stats.js';
 import { xpAdd, tasks } from './shared.js';
+import { doneSessions } from '../calc/training.js';
 import { countdownSheet, habitsSheet, profileSheet, remindersSheet } from '../flows/settings.js';
 export const title = 'You';
 /** Badges are worked out from your data each time, never stored, so they can't drift from what you did. Nothing for the pod log. */
 export function badges(S, T) {
-  const D = Object.values(S.days), all5 = streaks(S.days, d => (d.prayers || []).length >= 5, T), wk = D.filter(d => d.workout?.done).length, kept = keptWeeks(S.days).length;
+  const D = Object.values(S.days), all5 = streaks(S.days, d => (d.prayers || []).length >= 5, T), wk = D.filter(d => d.workout?.done).length + doneSessions(S).filter(x => x.key !== 'log').length, kept = keptWeeks(S.days).length;
   return [['First check-in', 'Finish an evening check-in', D.some(d => d.checked)], ['Five a day', '3 days in a row with all five prayers', all5.best >= 3], ['Ten workouts', 'Finish 10 workouts', wk >= 10, `${Math.min(wk, 10)} of 10`],
     ['Month of plans', 'Keep 4 weeks', kept >= 4, `${Math.min(kept, 4)} of 4`], ['Cool head', 'Drop an Ice box item', Object.values(S.ice).some(x => x.status === 'dropped')], ['Halfway there', 'Reach 50% of a savings goal', Object.values(S.goals).some(g => goalPlan(g, T).pc >= .5)],
     ['Full tank', 'All glasses of water for 7 days in a row', streaks(S.days, d => (d.water || 0) >= (S.settings.waterGoal || 8), T).best >= 7], ['Learner', 'Finish a course or book', (S.learning || []).some(l => l.status === 'done')]].map(([n, how, got, prog]) => ({ n, how, got: !!got, prog }));

@@ -5,6 +5,7 @@ import { AREAS } from './xp.js';
 import { PRAYERS } from './prayers.js';
 import { incomeOf, monthMoney, goalBalance } from './money.js';
 import { effDate, isOpen } from './plan.js';
+import { programOn, upcoming, trainedOn } from './training.js';
 const POOL = { body: ['Walk until you reach 8,000 steps', 'Do 10 minutes of stretching before bed', 'Sleep by 11 PM tonight', 'Take the stairs whenever you can'],
   faith: ['Spend 10 quiet minutes after a prayer', 'Make a short dua for someone you love', 'Read one page of Quran after Fajr'],
   mind: ['No phone for the first 30 minutes after waking', 'Breathe for 2 minutes when you feel rushed', 'Write down three things that went well today', 'Clear your Inbox: a day for each item, or let it go'],
@@ -19,7 +20,7 @@ export function buildSuggestions(S, T, { long = false, seed = 0, exclude = [] } 
   const add = (o) => { const k = o.title.toLowerCase(); if (!ex.has(k) && !planned.has(k) && !out.some(x => x.title.toLowerCase() === k)) out.push({ id: o.taskId || o.title, kind: o.taskId ? 'task' : 'new', ...o }); };
   // What the day asks for
   const wk = isoWeek(T), cs = Object.values(S.career || {}).find(c => c.week === wk && !c.done); if (cs) add({ title: cs.step, area: 'career', why: "This week's career step" });
-  if ((S.settings.trainDays || []).includes(dow(T)) && !d.workout?.done) add({ title: "Do today's workout", area: 'body', why: 'Training day' });
+  if (programOn(S) && !trainedOn(S, T) && upcoming(S, T, 1, x => (S.settings.longDays || []).includes(dow(x)))[0]?.date === T) add({ title: "Do today's training session", area: 'body', why: 'Next in your program' });
   if (dow(T) === 5 && !d.review) add({ title: 'Do the Friday check-in', area: 'mind', why: 'Friday: plan next week' });
   // Unfinished work: what has waited longest, then the Inbox
   ts.filter(t => isOpen(t) && t.date && t.date < T && !(t.date === T)).sort((a, b) => (a.first || a.date).localeCompare(b.first || b.date)).slice(0, 1).forEach(t => add({ title: t.title, area: t.area || 'mind', why: `Waiting since ${diffDays(t.first || t.date, T)} days`, taskId: t.id }));
@@ -45,6 +46,7 @@ export function buildSuggestions(S, T, { long = false, seed = 0, exclude = [] } 
   const areas = long ? ['faith', 'body', 'mind', 'faith', 'mind', 'body'] : ['body', 'faith', 'mind', 'money', 'career', 'mind', 'body'];
   for (let i = 0; out.length < 12 && i < 40; i++) { const a = areas[i % areas.length], pool = POOL[a]; add({ title: pool[Math.floor(rnd() * pool.length)], area: a, why: long ? `Light ${AREAS[a].toLowerCase()} idea` : AREAS[a] }); }
   // On a long day, lighter ideas first; otherwise keep the order above (what the day asks for first)
-  const six = (long ? [...out.filter(x => ['faith', 'body', 'mind'].includes(x.area)), ...out.filter(x => !['faith', 'body', 'mind'].includes(x.area))] : out).slice(0, 6);
+  // Long days get fewer ideas (3), lighter ones first; other days get six
+  const six = (long ? [...out.filter(x => ['faith', 'body', 'mind'].includes(x.area)), ...out.filter(x => !['faith', 'body', 'mind'].includes(x.area))] : out).slice(0, long ? 3 : 6);
   return six.map(x => ({ ...x, state: '' }));
 }

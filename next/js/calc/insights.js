@@ -4,6 +4,7 @@ import { addDays, lastN, monthKey, prevMonth, isoWeek, dow } from '../core/time.
 import { sum, avg, fmt } from '../core/format.js';
 import { monthMoney, spendsIn, catOf, goalPlan } from './money.js';
 import { sleepStats } from './stats.js';
+import { programOn, trainedOn, doneSessions } from './training.js';
 
 const tasksDoneIn = (tasks, ds) => Object.values(tasks).filter(t => t.done && t.doneDate && ds.includes(t.doneDate)).length;
 const RULES = [
@@ -21,8 +22,8 @@ const RULES = [
     return { id: 'goal-near-' + g.name, area: 'money', title: `You're ${Math.round(g.pc * 100)}% of the way to ${g.name}.`, detail: `${fmt(g.left)} EGP to go.`, basis: 'Your saving goals' }; },
   (S, T) => { const s = sleepStats(S.days, S.settings.longDays || [], T); if (s.logged < 10 || s.beforeLong == null || s.beforeOther == null || Math.abs(s.beforeLong - s.beforeOther) < 0.75) return null;
     return { id: 'sleep-split', area: 'body', title: `You sleep ${s.beforeLong.toFixed(1)} h before ${(S.settings.longLabel || 'long day').toLowerCase()}s and ${s.beforeOther.toFixed(1)} h before other days.`, detail: 'An earlier night before long days could even this out.', basis: 'Sleep logged in the last 30 days' }; },
-  (S, T) => { const tr = lastN(7, addDays(T, -1)).filter(x => (S.settings.trainDays || []).includes(dow(x)) && x >= S.settings.created); if (tr.length < 3) return null; const done = tr.filter(x => S.days[x]?.workout?.done).length; if (tr.length - done < 2) return null;
-    return { id: 'train-' + isoWeek(T), area: 'body', title: `You trained on ${done} of your last ${tr.length} training days.`, detail: 'Your training schedule may need a look. A fixed time helps.', basis: 'Training days in the last 7 days' }; },
+  (S, T) => { if (!programOn(S)) return null; const wk = lastN(14, addDays(T, -1)), done = wk.filter(x => trainedOn(S, x)).length; if (done >= 3 || doneSessions(S).length < 2) return null;
+    return { id: 'train-' + isoWeek(T), area: 'body', title: `You trained on ${done} day${done === 1 ? '' : 's'} in the last two weeks.`, detail: 'Your plan simply carries on from the next session. Moving a session to a day that suits you is fine.', basis: 'Sessions in the last 14 days' }; },
   (S) => { const learn = (S.learning || []).filter(l => l.status === 'done').length, proj = (S.careerItems || []).filter(c => c.kind === 'project').length; if (learn < 3 || proj) return null;
     return { id: 'career-project', area: 'career', title: `You've finished ${learn} learning items but no practical project yet.`, detail: 'One small project turns learning into something you can show.', basis: 'Your learning and career lists' }; },
 ];
