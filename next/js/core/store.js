@@ -157,6 +157,9 @@ export async function resetDemo() {
   await chain.catch(() => {}); eng?.stop(); eng = null; db?.close(); srv?.close?.(); bc?.close(); clearInterval(pullTimer);
   for (const n of [prefix, prefix + '-server']) await new Promise(r => { const q = I.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => r(); });
   ls()?.removeItem(OLD_KEY); S = null; chain = Promise.resolve(); sync.conflict = null;
+  // Screens that keep sample state of their own (previews of later versions) keep it under this prefix, so a reset clears it too.
+  try { const l = ls(); if (l) for (const k of Object.keys(l)) if (k.startsWith(OLD_KEY + ':')) l.removeItem(k); } catch { /* storage off */ }
+  try { globalThis.dispatchEvent?.(new Event('l27-demo-reset')); } catch { /* no events here */ }
   await boot({ ...opts, start: undefined });
 }
 // For the layout test page: the same preview, demo data only.
