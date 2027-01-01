@@ -124,10 +124,11 @@ function banners(S, T) {
   return h;
 }
 
+const askEntry = () => typeof document !== 'undefined' && document.body?.dataset?.mode === 'account' ? '' : `<a class="btn ghost" href="#/intel" data-v3="entry">${icon('spark')} Ask Level 27 <span class="chip info">V3 preview</span></a>`;
 export function render(S) {
   const T = today();
-  const b = banners(S, T);
-  return `${b ? `<div class="banners" style="margin-top:16px">${b}</div>` : ''}<div class="grid" style="margin-top:16px">${heroCard(S, T)}<div>${summaryCard(S, T)}${countdownCard(S, T)}</div></div>
+  const b = banners(S, T), ask = askEntry();
+  return `${ask ? `<div class="row" style="margin-top:16px;justify-content:flex-end">${ask}</div>` : ''}${b ? `<div class="banners" style="margin-top:16px">${b}</div>` : ''}<div class="grid" style="margin-top:16px">${heroCard(S, T)}<div>${summaryCard(S, T)}${countdownCard(S, T)}</div></div>
   <div class="grid"><div>${prioritiesCard(S, T)}</div><div>${insightsCard(S, T)}</div></div>
   ${tilesRow(S, T)}
   <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div><div class="span">${podCard(S, T)}</div></div>
