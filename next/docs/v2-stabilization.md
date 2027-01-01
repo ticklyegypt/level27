@@ -4,9 +4,9 @@ Branch: `claude/v2-stabilization` (from main `16a810e`). Nothing was merged to m
 and the production database and sign-in settings were not touched. All tests use synthetic data.
 
 ## What changed on the branch
-1. **Pod log restored on Today.** Commit `2bd4f7d` (V2 beta) removed the Pod log card, its form and its history
-   sheet, so the live app has had no way to log the pod since V2 became the default. The stored readings (`days[].pod`)
-   were never touched. The card is back exactly as in Phase 4: a neutral counter, no XP, no badges, no streaks.
+1. **Pod log screen: left out, by your decision (Jan 1, 11:02 PM).** The V2 beta had removed it from Today; I restored it
+   overnight, and you asked to exclude it again and keep the history. The branch now matches main on Today: no pod screen.
+   The stored readings (`days[].pod`) are kept, and a test checks that no code deletes or blanks them.
 2. **Two browser tests brought up to date.** The watch entry is now the morning check-in (`#morning-form`), and the
    evening check-in has 6 steps, not 7. The app behaved correctly; the tests were out of date.
 3. **Database and sync test harnesses fixed.** They read the SQL from the repo (not a temp copy) and take the fresh
@@ -24,7 +24,7 @@ and the production database and sign-in settings were not touched. All tests use
 | Sync engine against the real SQL (`test/sync/run.sh`) | local stand-in, Part A only and with Part B | **29 of 29** and **29 of 29** |
 | Restore tests (`db/run-restore-tests.sh`) | local stand-in | **14 of 14 pass** |
 | Encrypted backup format (`test/backup/crypt.test.mjs`) | local, synthetic backup | **9 of 9 pass** |
-| Browser interaction tests (`test.html?it=1`) on **main** | live demo, real Chromium | **67 of 71**: 2 pod log (feature missing), 2 outdated tests |
+| Browser interaction tests (`test.html?it=1`) on **main** | live demo, real Chromium | **67 of 71**: 2 pod log tests (screen removed), 2 outdated tests. The pod tests are now replaced by one that checks the readings stay stored |
 | Layout check, 28 screens at 360/390/768/1280/1600 on **main** | live demo, real Chromium | **28 of 28 pass** |
 | Browser interaction tests on the **branch** | headless (jsdom) | 51 of 71. Both pod log tests and both updated tests pass. The 20 others need things jsdom lacks (file drop, Blob.text, real reloads, Cache Storage, date and number field validation); all 20 pass in the real browser on main and the branch did not touch that code |
 | Layout check on the branch | — | **Not run.** Branch code isn't deployed anywhere a real browser can reach, and installing a browser here isn't allowed |
@@ -64,5 +64,4 @@ and the production database and sign-in settings were not touched. All tests use
 4. **"Sign out other devices"** in You, using the client's `signOut({ scope: 'others' })`, so ending old sessions doesn't need the dashboard.
 
 ## Rollback
-The branch is separate; deleting it changes nothing live. If the pod log change is merged later and causes a problem,
-revert that one commit (`git revert ce5096f`); no data moves either way.
+The branch is separate; deleting it changes nothing live. After a merge, `git revert` the merge commit; no data moves either way.

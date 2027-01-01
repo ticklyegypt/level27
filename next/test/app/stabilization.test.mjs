@@ -24,11 +24,11 @@ test('every list that lives in one record gives its items an id, so two devices 
   const src = ['screens/you.js', 'calc/career-prep.js'].map(f => readFileSync(new URL('../../js/' + f, import.meta.url), 'utf8')).join('\n');
   assert.match(src, /timeline\.push\(\{ id: uid\(\)/); assert.match(src, /!value\?\.id\)return false/);
 });
-test('the pod log is back on Today, with no XP', () => {
+test('no pod screen on Today, as you decided on Jan 1; the stored readings are still read by nothing that changes them', () => {
   const src = readFileSync(new URL('../../js/screens/today.js', import.meta.url), 'utf8');
-  assert.match(src, /podCard\(S, T\)/); assert.match(src, /data-form=pod/);
-  const handler = src.split('\n').find(l => l.includes("[data-form=pod]"));
-  assert.doesNotMatch(handler, /xpAdd/);
+  assert.doesNotMatch(src, /podCard|data-form=pod/);
+  const all = readdirSync(new URL('../../js', import.meta.url), { recursive: true }).filter(f => f.endsWith('.js') && !f.includes('demo') && !f.includes('selftest'));
+  for (const f of all) assert.doesNotMatch(readFileSync(new URL('../../js/' + f, import.meta.url), 'utf8'), /delete [a-z.]*\.pod\b|\.pod = (null|undefined)/, f);
 });
 test('the offline copy lists every script the app loads', () => {
   const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8'), shell = JSON.parse(sw.match(/const SHELL = (\[.*?\]);/)[1]);
