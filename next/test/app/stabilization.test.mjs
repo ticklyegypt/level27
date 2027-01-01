@@ -35,3 +35,7 @@ test('the offline copy lists every script the app loads', () => {
   const all = readdirSync(new URL('../../js', import.meta.url), { recursive: true }).filter(f => f.endsWith('.js')).map(f => './js/' + f);
   assert.deepEqual(all.filter(f => !shell.includes(f)), []);
 });
+test('Today shows the long-day label once', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../../js/screens/today.js', import.meta.url), 'utf8');
+  assert.ok(!/isLong\(T\) \? pill\(S\.settings\.longLabel/.test(src), 'the day type already says Long day');
+});
