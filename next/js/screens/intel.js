@@ -8,9 +8,9 @@ import { esc } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { pageHead, card, empty, banner, chip } from '../ui/components.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
-import { SUGGESTED, applyDrafts } from '../intel/engine.js';
+import { SUGGESTED, applyDrafts, answer as engineAnswer } from '../intel/engine.js';
 import { SOURCES, LOCKED_OUT, DEFAULT_SOURCES } from '../intel/contracts.js';
-import { createAssistant, localRules, mockProvider, endpointProvider } from '../intel/assistant.js';
+import { createAssistant, localRules, mockProvider, endpointProvider, liveCheck } from '../intel/assistant.js';
 import { visibleInsights, setInsightState } from '../intel/insights.js';
 
 export const title = 'Ask Level 27';
@@ -66,7 +66,7 @@ function settingsCard() {
     <div class="row nowrap" style="gap:8px" ${prefs.period === 'custom' ? '' : 'hidden'} id="iq-custom"><label class="field grow"><span>From</span><input class="input" type="date" name="from" value="${esc(prefs.from)}"></label><label class="field grow"><span>To</span><input class="input" type="date" name="to" value="${esc(prefs.to)}"></label></div>
     <label class="row nowrap" style="gap:8px"><input type="checkbox" name="localOnly" ${prefs.localOnly ? 'checked' : ''}> On this device only (no AI service is called)</label>
     <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option><option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
-    ${AI_URL ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>` : ''}
+    ${AI_URL ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-aitest">Test the AI service</button><p class="xs mute">About 17 calls on sample data: speed, usage, the key check and the per-minute limit.</p>' : ''}` : ''}
     <label class="field"><span>Keep conversations</span><select class="input" name="retention"><option value="session" ${prefs.retention === 'session' ? 'selected' : ''}>Until I leave this screen</option><option value="7d" ${prefs.retention === '7d' ? 'selected' : ''}>7 days, on this device</option><option value="30d" ${prefs.retention === '30d' ? 'selected' : ''}>30 days, on this device</option></select></label>
     <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. ${AI_URL ? 'Workers AI runs on the free plan with a daily limit; past it, you get the built-in answer.' : 'No AI service is set up in this preview.'}</p>
     <button class="btn ghost sm" type="button" data-act="iq-forget">Forget conversations</button></form>`, { icon: 'lock' });
@@ -119,6 +119,20 @@ export const actions = {
   'iq-discard': () => { const m = last(); if (m) { m.draftsDone = 'Drafts discarded. Nothing was changed.'; saveConv(); rerender(); } },
   'iq-savekey': () => { const v = document.getElementById('iq-key')?.value.trim() || ''; if (v.length < 24) { toast('That key is too short'); return; } store.set(KEY + ':aikey', v); assistant.clearCache(); toast('Key saved on this device'); rerender(); },
   'iq-forgetkey': () => { store.set(KEY + ':aikey', ''); assistant.clearCache(); toast('Key forgotten'); rerender(); },
+  'iq-aitest': async el => {
+    if (!AI_URL || !aiKey()) return; el.disabled = true; el.textContent = 'Testing\u2026';
+    const S = state(), T = today(), samples = SUGGESTED.slice(0, 4).map(q => { const r = engineAnswer(S, { query: q }, T); return { question: q, draft: r.response.answer, evidence: r.bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }; });
+    let res; try { res = await liveCheck({ url: AI_URL, key: aiKey(), samples }); } catch (e) { res = { error: String(e?.message || e) }; }
+    el.disabled = false; el.textContent = 'Test the AI service';
+    if (res.error) { openSheet({ title: 'AI service test', body: `<p class="sm">The test couldn't reach the service: ${esc(res.error)}</p>` }); return; }
+    const sm = res.summary, u = res.usage || {};
+    openSheet({ title: 'AI service test', body: `<div class="col" style="gap:6px">
+      <p class="sm"><b>Key check:</b> ${sm.authOk ? 'requests with no key or a wrong key were refused.' : `not as expected (no key: ${res.noKey}, wrong key: ${res.wrongKey}).`}</p>
+      <p class="sm"><b>Answers:</b> ${sm.answered} of ${res.calls.length} came back${sm.avgMs != null ? `, ${sm.avgMs} ms on average in this browser` : ''}${sm.avgNeurons != null ? `, about ${sm.avgNeurons} Neurons each` : ''}.</p>
+      <p class="sm"><b>Per-minute limit:</b> of ${res.burst.sent} sent at once, ${res.burst.ok} answered and ${res.burst.limited} were held back${res.burst.other ? `, ${res.burst.other} failed` : ''}.</p>
+      <p class="sm"><b>Today so far:</b> ${u.calls ?? '?'} calls, ${u.neurons ?? '?'} Neurons of the 6,000 daily cap${u.avg_ms != null ? `, ${u.avg_ms} ms average AI time` : ''}.</p>
+      <p class="xs mute">Sample data only. Your free allowance is 10,000 Neurons a day; this test used a small part of it.</p></div>` });
+  },
   'iq-forget': () => { conv = []; store.set(KEY + ':conv', []); assistant.clearCache(); toast('Conversations forgotten'); rerender(); },
   'iq-why': el => { const id = el.dataset.id; openWhy.has(id) ? openWhy.delete(id) : openWhy.add(id); rerender(); },
   'iq-ins': el => { update(st => { setInsightState(st, el.dataset.id, el.dataset.v, today()); }); toast({ dismiss: 'Dismissed', irrelevant: 'Marked not relevant', later: 'Back in 3 days' }[el.dataset.v]); }
