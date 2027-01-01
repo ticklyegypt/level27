@@ -14,11 +14,12 @@ import * as money from './screens/money.js';
 import * as you from './screens/you.js';
 import * as system from './screens/system.js';
 import * as intel from './screens/intel.js';
+import * as connect from './screens/connect.js';
 import { quickAdd } from './flows/quickadd.js';
 
-const SCREENS = { today, plan, body, money, you, system, intel };
+const SCREENS = { today, plan, body, money, you, system, intel, connect };
 const NAV = [['today', 'Today', 'today'], ['plan', 'Plan', 'plan'], ['body', 'Body', 'body'], ['money', 'Money', 'money'], ['you', 'You', 'you']];
-export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel'].includes(name) && accountMode()) ? name : 'today', rest }; };
+export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel', 'connect'].includes(name) && accountMode()) ? name : 'today', rest }; };
 export const go = h => { location.hash = h; };
 
 function syncPill() {
