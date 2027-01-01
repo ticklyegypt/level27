@@ -154,3 +154,14 @@ button.item.cal-row.today .t { color: var(--blue); }
 .legend i.mk-completed { background: var(--body); } .legend i.mk-partial { background: var(--warn); } .legend i.mk-scheduled { background: var(--blue); } .legend i.mk-recovery-plan { background: var(--sky); } .legend i.mk-postponed { background: transparent; border: 2px solid var(--ink-2); }
 .ex-item[hidden] { display: none; }
 .prev { margin: 4px 0 0; }
+
+/* Phase 6: money patterns and bank import */
+.cat-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cat-row:last-child { border-bottom: 0; }
+.cat-bar { position: relative; height: 8px; border-radius: 99px; background: var(--soft); margin: 6px 0 4px; overflow: visible; }
+.cat-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; }
+.cat-bar s { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); opacity: .55; border-radius: 1px; }
+.bk-list { max-height: 50vh; overflow: auto; }
+.bk-row { cursor: pointer; align-items: center; }
+.bk-row input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+.bk-row select.input { display: inline-block; width: auto; min-height: 32px; padding: 2px 8px; }

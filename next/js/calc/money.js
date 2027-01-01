@@ -13,6 +13,10 @@ const monthly = d => +(d.monthly ?? d.amount) || 0;
 
 export function debtsDue(debts, mk) { return debts.filter(d => (!d.end || d.end >= mk) && (!d.start || d.start <= mk)); }
 export function spendsIn(days, mk) { return Object.values(days).filter(d => d.date && monthKey(d.date) === mk).flatMap(d => (d.spends || []).map(x => ({ ...x, date: d.date }))); }
+/** Money that came in during the month besides the month's own money (freelance, a gift, a refund). It counts on its own date. */
+export function incomesIn(days, mk) { return Object.values(days).filter(d => d.date && monthKey(d.date) === mk).flatMap(d => (d.incomes || []).map(x => ({ ...x, date: d.date }))); }
+/** How a payment was settled: from this month's money (comes off), or before the month's money was set (doesn't come off again). */
+export const PAID_HOW = { own: 'From this month\u2019s money', before: 'Settled before this month\u2019s money was set' };
 // Legacy rule from V1: money set late in its own month, with next month still empty, belongs to next month.
 function movedOut(months, mk) { const m = months[mk]; return !!(m && m.start != null && m.setAt && monthKey(m.setAt) === mk && isLate(m.setAt) && months[nextMonth(mk)]?.start == null); }
 export function incomeOf(months, mk) { const m = months[mk]; let v = m && m.start != null && !movedOut(months, mk) ? +m.start : 0; const p = prevMonth(mk); if (movedOut(months, p)) v += +months[p].start; return v; }
@@ -41,7 +45,8 @@ export function monthMoney(S, mk, depth = 0) {
   const income = incomeOf(months, mk);
   let carry = 0;
   if (depth < 24 && Object.keys(months).some(k => k < mk)) { const pm = monthMoney(S, prevMonth(mk), depth + 1); if (pm.total > 0) carry = Math.max(0, Math.round(pm.left ?? pm.expected)); }
-  const total = income + carry, spends = spendsIn(days, mk), spent = sum(spends.map(x => x.a));
+  const extras = incomesIn(days, mk), extra = sum(extras.map(x => x.a));
+  const total = income + carry + extra, spends = spendsIn(days, mk), spent = sum(spends.map(x => x.a));
   const paid = months[mk]?.paid || {}, due = debtsDue(debts, mk);
   const paidOwn = sum(due.filter(d => paid[d.id] === 'own').map(monthly));
   const tr = transfersIn(S.goals, mk), toSavings = tr.toSavings, fromSavings = tr.fromSavings, saved = toSavings - fromSavings;
@@ -53,8 +58,9 @@ export function monthMoney(S, mk, depth = 0) {
   // Spends count against the report when they came after it: a later day, or the same day at a later time.
   const after = x => x.date > last.date || (x.date === last.date && (x.t || 0) > (last.moneyLeftAt || 0));
   // Transfers to or from savings after the report move money in or out of what's spendable, just like spends.
-  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) - sum(tr.list.filter(after).map(m => m.a)) : null;
-  return { mk, income, carry, total, spends, spent, paidOwn, saved, toSavings, fromSavings, transfers: tr.list, unpaid, owed, expected, last, left, gap: left != null ? expected - left : null };
+  // Money that came in after the report adds to it.
+  const left = last ? last.moneyLeft - sum(spends.filter(after).map(x => x.a)) - sum(tr.list.filter(after).map(m => m.a)) + sum(extras.filter(after).map(x => x.a)) : null;
+  return { mk, income, carry, extra, extras, total, spends, spent, paidOwn, saved, toSavings, fromSavings, transfers: tr.list, unpaid, owed, expected, last, left, gap: left != null ? expected - left : null };
 }
 
 /** The money-left figure shown everywhere: the actual one when you've reported, else the expected one, labelled as such. */
@@ -92,3 +98,26 @@ export function iceTotals(ice) { const xs = Object.values(ice); const waiting = 
 
 export function periodTotals(S, months) { const ms = months.map(k => monthMoney(S, k)); return { income: sum(ms.map(m => m.income)), spent: sum(ms.map(m => m.spent)), payments: sum(ms.map(m => m.paidOwn)), saved: sum(ms.map(m => m.saved)), months: ms }; }
 export const lastMonths = (mk, n) => { const out = [mk]; for (let i = 1; i < n; i++) out.unshift(prevMonth(out[0])); return out; };
+
+const wk = s => { const d = new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8))).getUTCDay(); return addDays(s, -((d + 1) % 7)); }; // weeks run Saturday to Friday
+/** Where the money goes: each category this month beside its usual amount (the average of up to 3 earlier months with spending), weeks, weekdays and the biggest spends. */
+export function spendingStats(S, mk, T) {
+  const mm = monthMoney(S, mk), before = [1, 2, 3].map(i => { let k = mk; for (let j = 0; j < i; j++) k = prevMonth(k); return k; }).map(k => ({ k, sp: spendsIn(S.days, k) })).filter(x => x.sp.length);
+  const cats = CATS.map(([k, l, c]) => { const v = sum(mm.spends.filter(x => (x.c || 'other') === k).map(x => x.a)), usual = before.length ? sum(before.map(b => sum(b.sp.filter(x => (x.c || 'other') === k).map(x => x.a)))) / before.length : null; return { k, label: l, color: c, v, usual }; }).filter(x => x.v > 0 || x.usual);
+  const upto = T && monthKey(T) === mk ? +T.slice(8) : daysInMonth(mk);
+  const weeks = []; for (const x of mm.spends) { const w = wk(x.date), e = weeks.find(y => y.from === w) || (weeks.push({ from: w, v: 0, n: 0 }), weeks[weeks.length - 1]); e.v += x.a; e.n++; } weeks.sort((a, b) => a.from.localeCompare(b.from));
+  const all = [...before.flatMap(b => b.sp), ...mm.spends], days = new Map(); for (const x of all) days.set(x.date, (days.get(x.date) || 0) + x.a);
+  const byDow = [6, 0, 1, 2, 3, 4, 5].map(d => { const ds = [...days.entries()].filter(([x]) => new Date(Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8))).getUTCDay() === d).map(([, v]) => v); return { d, avg: ds.length ? sum(ds) / ds.length : 0, n: ds.length }; });
+  const biggest = [...mm.spends].sort((a, b) => b.a - a.a).slice(0, 3);
+  return { mk, spent: mm.spent, perDay: mm.spent / Math.max(1, upto), cats, weeks, byDow, biggest, basis: before.length, count: mm.spends.length };
+}
+
+/** Day by day to the end of the month (today included, as in the forecast): money left now, minus your usual daily spending, minus each unsettled payment on its due day (one past its day comes off today). A projection only. */
+export function cashflow(S, T) {
+  const mk = monthKey(T), mm = monthMoney(S, mk), f = forecast(S, T), last = daysInMonth(mk), dom = +T.slice(8);
+  let bal = moneyLeft(mm).value; const pts = [], dueOn = d => mm.unpaid.filter(x => Math.max(dom, Math.min(last, +x.dueDay || dom)) === d);
+  let low = { v: Infinity, date: T };
+  for (let d = dom; d <= last; d++) { const date = `${mk}-${String(d).padStart(2, '0')}`, pay = sum(dueOn(d).map(monthly)); bal -= pay + f.perDay; pts.push({ date, v: bal, pay, pays: dueOn(d).map(x => x.name) }); if (bal < low.v) low = { v: bal, date }; }
+  return { pts, low, start: moneyLeft(mm).value, perDay: f.perDay, end: pts[pts.length - 1]?.v ?? bal };
+}
+
