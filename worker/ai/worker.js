@@ -1,42 +1,118 @@
-// Level 27 AI Worker (Cloudflare Workers AI). NOT DEPLOYED: it needs your Cloudflare account.
-// It rewords the app's built-in answer; the app checks every reply and falls back to its own answer on any problem.
-// Hard $0: run it on the Workers FREE plan, where Workers AI stops at 10,000 Neurons a day instead of billing.
-// On top of that this Worker keeps its own daily budget (default 6,000 Neurons and 150 calls) and refuses past it,
-// so even on a paid plan by mistake it would stop well inside the free allocation.
+// Level 27 AI Worker (Cloudflare Workers AI, Free plan). It rewords the app's built-in answer; the app checks every
+// reply and shows its own answer whenever anything is off.
+//
+// Who may use it (checked before anything else, fails closed):
+// - Previews: a key that only you hold (Worker secret PREVIEW_KEY, 24+ characters), typed once into the preview's
+//   Ask settings and sent as x-l27-key. It is never in the page's code.
+// - Your account: your Supabase sign-in token (Authorization: Bearer). The Worker checks its signature against your
+//   project's published keys (or the HS256 secret if your project still uses one), that it has not expired, that it is
+//   for "authenticated" users of your project, and that its user id is yours (ALLOWED_USER_ID).
+// - With neither set up, every request is refused. Origin is checked too, but only as an extra filter.
+//
+// Daily budget: one Durable Object (SQLite-backed, Free plan) holds the count. A Durable Object handles its requests
+// one at a time and holds new ones while its storage is being read or written, so simultaneous requests cannot pass
+// the limit. Each call reserves a worst-case cost first and settles to the real cost after.
 export const MODEL = '@cf/meta/llama-3.2-3b-instruct';
 // Neurons per million tokens for this model, from Cloudflare's prices ($ per M tokens ÷ $0.011 per 1,000 Neurons):
 // input $0.051 → about 4,637; output $0.335 → about 30,455. Rounded up so the count errs on the safe side.
 export const NEURONS_PER_M = { in: 4700, out: 30500 };
 export const estimateNeurons = (inTok, outTok) => Math.ceil((inTok * NEURONS_PER_M.in + outTok * NEURONS_PER_M.out) / 1e6);
 const approxTokens = s => Math.ceil(String(s || '').length / 3.5);
-const today = () => new Date().toISOString().slice(0, 10);
+const OUT_MAX = 300, EMPTY = () => ({ calls: 0, neurons: 0, done: 0, ms: 0 });
 
-export async function handle(req, env, { now = Date.now } = {}) {
-  const allowed = (env.ALLOWED_ORIGINS || 'https://level27.ticklyegypt.com').split(',').map(s => s.trim());
-  const origin = req.headers.get('Origin') || '', cors = { 'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : allowed[0], 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-l27-token', 'Vary': 'Origin', 'Cache-Control': 'no-store' };
-  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+// ---- the budget ----
+export class AiBudget {
+  constructor(ctx) { this.storage = ctx.storage; }
+  // Reserves `worst` Neurons for today. Refuses past the daily Neurons, the daily calls or the per-minute calls.
+  // Only storage calls happen between the read and the write, so no other request can slip in between.
+  async reserve({ day, minute, worst, maxN, maxC, perMin }) {
+    const d = (await this.storage.get('day:' + day)) || EMPTY(), m = (await this.storage.get('min:' + minute)) || 0;
+    if (d.calls >= maxC) return { ok: false, reason: 'calls' };
+    if (d.neurons + worst > maxN) return { ok: false, reason: 'neurons' };
+    if (m >= perMin) return { ok: false, reason: 'minute' };
+    d.calls++; d.neurons += worst;
+    await this.storage.put({ ['day:' + day]: d, ['min:' + minute]: m + 1 });
+    return { ok: true };
+  }
+  async settle({ day, delta, ms }) {
+    const d = (await this.storage.get('day:' + day)) || EMPTY();
+    d.neurons = Math.max(0, d.neurons + delta); if (ms != null) { d.done++; d.ms += ms; }
+    await this.storage.put('day:' + day, d); return d;
+  }
+  async usage({ day }) { return (await this.storage.get('day:' + day)) || EMPTY(); }
+}
+
+// ---- who is asking ----
+const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const utf8 = u8 => new TextDecoder().decode(u8);
+function sameText(a, b) { // takes the same time wherever the first difference is
+  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b)); let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0); return diff === 0;
+}
+let jwksCache = { url: '', at: 0, keys: [] };
+async function jwks(env, fetchImpl, now) {
+  const url = env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/.well-known/jwks.json';
+  if (jwksCache.url === url && now - jwksCache.at < 600e3) return jwksCache.keys;
+  const r = await fetchImpl(url); if (!r.ok) throw new Error('keys');
+  const keys = (await r.json()).keys || []; jwksCache = { url, at: now, keys }; return keys;
+}
+export const resetKeyCache = () => { jwksCache = { url: '', at: 0, keys: [] }; };
+export async function verifyToken(token, env, { fetchImpl = fetch, now = Date.now() } = {}) {
+  const parts = String(token || '').split('.'); if (parts.length !== 3) return null;
+  let head, claims; try { head = JSON.parse(utf8(b64u(parts[0]))); claims = JSON.parse(utf8(b64u(parts[1]))); } catch { return null; }
+  const data = new TextEncoder().encode(parts[0] + '.' + parts[1]), sig = b64u(parts[2]);
+  let ok = false;
+  if (head.alg === 'HS256' && env.SUPABASE_JWT_SECRET) {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SUPABASE_JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+    ok = await crypto.subtle.verify('HMAC', k, sig, data);
+  } else if (head.alg === 'ES256' || head.alg === 'RS256') {
+    const jwk = (await jwks(env, fetchImpl, now)).find(k => k.kid === head.kid && (!k.alg || k.alg === head.alg)); if (!jwk) return null;
+    const algo = head.alg === 'ES256' ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+    const k = await crypto.subtle.importKey('jwk', jwk, algo, false, ['verify']);
+    ok = await crypto.subtle.verify(head.alg === 'ES256' ? { name: 'ECDSA', hash: 'SHA-256' } : algo, k, sig, data);
+  } else return null; // "none" and every other kind are refused
+  if (!ok) return null;
+  const iss = env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1', aud = [].concat(claims.aud || []), t = Math.floor(now / 1000);
+  if (claims.iss !== iss || !aud.includes('authenticated') || claims.role !== 'authenticated') return null;
+  if (!(claims.exp > t - 30) || (claims.nbf && claims.nbf > t + 30)) return null;
+  if (!env.ALLOWED_USER_ID || claims.sub !== env.ALLOWED_USER_ID) return null;
+  return { who: 'account', sub: claims.sub };
+}
+export async function whoIs(req, env, o) {
+  const key = req.headers.get('x-l27-key'), auth = req.headers.get('Authorization') || '';
+  if (key && env.PREVIEW_KEY && env.PREVIEW_KEY.length >= 24 && sameText(key, env.PREVIEW_KEY)) return { who: 'preview' };
+  if (/^Bearer /i.test(auth) && env.SUPABASE_URL) return verifyToken(auth.slice(7).trim(), env, o);
+  return null;
+}
+
+// ---- the request ----
+export async function handle(req, env, { now = Date.now, fetchImpl = fetch } = {}) {
+  const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+  const origin = req.headers.get('Origin') || '', cors = { 'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : (allowed[0] || 'null'), 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-l27-key, authorization', 'Access-Control-Expose-Headers': 'x-l27-neurons, x-l27-ms', 'Vary': 'Origin', 'Cache-Control': 'no-store' };
+  const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json', ...extra } });
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-  if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   if (!allowed.includes(origin)) return json({ error: 'Not allowed.' }, 403);
-  if (env.L27_TOKEN && req.headers.get('x-l27-token') !== env.L27_TOKEN) return json({ error: 'Not allowed.' }, 403);
+  const who = await whoIs(req, env, { fetchImpl, now: now() }).catch(() => null);
+  if (!who) return json({ error: 'Sign-in needed.' }, 401);
+  if (!env.BUDGET?.idFromName) return json({ error: 'Budget store missing.' }, 503);
+  const budget = env.BUDGET.get(env.BUDGET.idFromName('level27')), iso = new Date(now()).toISOString(), day = iso.slice(0, 10);
+  if (req.method === 'GET' && new URL(req.url).pathname === '/usage') { const u = await budget.usage({ day }); return json({ day, ...u, avg_ms: u.done ? Math.round(u.ms / u.done) : null, avg_neurons: u.calls ? Math.round(u.neurons / u.calls) : null }); }
+  if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   let body; try { body = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
   const { system, question, draft, evidence } = body || {};
-  if (typeof question !== 'string' || typeof draft !== 'string' || !Array.isArray(evidence) || question.length > 500 || JSON.stringify(evidence).length > 12000) return json({ error: 'Bad request.' }, 400);
-  // Daily budget, kept in KV. A missing KV binding means no budget can be kept, so the Worker refuses to run.
-  if (!env.BUDGET) return json({ error: 'Budget store missing.' }, 503);
-  const key = 'day:' + today(), used = JSON.parse((await env.BUDGET.get(key)) || '{"calls":0,"neurons":0}');
-  const maxN = +env.MAX_NEURONS_PER_DAY || 6000, maxC = +env.MAX_CALLS_PER_DAY || 150, outMax = 300;
+  if (typeof question !== 'string' || typeof draft !== 'string' || !Array.isArray(evidence) || question.length > 500 || draft.length > 2000 || JSON.stringify(evidence).length > 12000) return json({ error: 'Bad request.' }, 400);
+  const maxN = Math.min(+env.MAX_NEURONS_PER_DAY || 6000, 9000), maxC = +env.MAX_CALLS_PER_DAY || 150, perMin = +env.MAX_CALLS_PER_MINUTE || 10;
   const messages = [{ role: 'system', content: String(system || '').slice(0, 2000) }, { role: 'user', content: JSON.stringify({ question, draft, evidence }) }];
-  const worst = estimateNeurons(approxTokens(messages.map(m => m.content).join('')), outMax);
-  if (used.calls >= maxC || used.neurons + worst > maxN) return json({ error: 'Daily AI limit reached.' }, 429);
-  used.calls++; used.neurons += worst; await env.BUDGET.put(key, JSON.stringify(used), { expirationTtl: 3 * 86400 });
-  let out;
-  try { out = await env.AI.run(MODEL, { messages, max_tokens: outMax, temperature: 0.2, response_format: { type: 'json_object' } }); }
-  catch (e) { const msg = String(e?.message || e); return json({ error: /limit|quota|429|neuron/i.test(msg) ? 'Daily AI limit reached.' : 'AI service error.' }, /limit|quota|429|neuron/i.test(msg) ? 429 : 502); }
-  // Replace the worst-case estimate with the real use when the service reports it.
-  if (out?.usage?.prompt_tokens != null) { used.neurons += estimateNeurons(out.usage.prompt_tokens, out.usage.completion_tokens || 0) - worst; await env.BUDGET.put(key, JSON.stringify(used), { expirationTtl: 3 * 86400 }); }
-  const text = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? '');
-  let reply; try { reply = JSON.parse(text); } catch { return json({ error: 'The model did not return JSON.' }, 502); }
-  return json(reply);
+  const worst = estimateNeurons(approxTokens(messages.map(m => m.content).join('')), OUT_MAX);
+  const r = await budget.reserve({ day, minute: iso.slice(0, 16), worst, maxN, maxC, perMin });
+  if (!r.ok) return json({ error: r.reason === 'minute' ? 'Too many questions this minute.' : 'Daily AI limit reached.' }, 429);
+  const t0 = now(); let out;
+  try { out = await env.AI.run(MODEL, { messages, max_tokens: OUT_MAX, temperature: 0.2, response_format: { type: 'json_object' } }); }
+  catch (e) { await budget.settle({ day, delta: 0, ms: now() - t0 }); const msg = String(e?.message || e), lim = /limit|quota|429|neuron/i.test(msg); return json({ error: lim ? 'Daily AI limit reached.' : 'AI service error.' }, lim ? 429 : 502); }
+  const ms = now() - t0, real = out?.usage?.prompt_tokens != null ? estimateNeurons(out.usage.prompt_tokens, out.usage.completion_tokens || 0) : worst;
+  await budget.settle({ day, delta: real - worst, ms });
+  const txt = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? '');
+  let reply; try { reply = JSON.parse(txt); } catch { return json({ error: 'The model did not return JSON.' }, 502); }
+  return json(reply, 200, { 'x-l27-neurons': String(real), 'x-l27-ms': String(ms) });
 }
 export default { fetch: (req, env) => handle(req, env) };
