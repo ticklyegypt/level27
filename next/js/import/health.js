@@ -42,7 +42,7 @@ export const ADAPTERS = [
 /** Sources that are planned but not built, so the screen can say so honestly. */
 export const PENDING = [
   { name: 'Mi Fitness export files', why: 'No real Mi Fitness export has been checked yet, so the app doesn\u2019t read them. Once one is checked, it gets its own adapter here.' },
-  { name: 'Health Connect (Android)', why: 'A web app can\u2019t read Health Connect. It needs a small Android app, planned for a later version.' },
+  { name: 'Health Connect (Android)', why: 'A web app can\u2019t read Health Connect. A small Android companion is written (it shares a spreadsheet file you import here), but it hasn\u2019t been built or tried on your phone yet.' },
   { name: 'Direct watch sync', why: 'There is no official way for a web app to read a Redmi Watch directly. Nothing unofficial is used.' },
 ];
 /** What an import would change, field by field. Only empty fields are filled unless you choose to replace. */
