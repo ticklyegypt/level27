@@ -1,0 +1,22 @@
+// Tests for locked backups, with Node's built-in Web Crypto (the same API the browser page uses).
+import { readFileSync } from 'node:fs';
+import { makeKeys, encryptBackup, decryptBackup, summarize } from '../../js/backup/crypt.js';
+let pass = 0, fail = 0; const check = (n, c, g) => { c ? (pass++, console.log('pass  ' + n)) : (fail++, console.log('FAIL  ' + n + ' got ' + JSON.stringify(g))); };
+const text = readFileSync(process.argv[2], 'utf8');
+const k = await makeKeys(), other = await makeKeys();
+const locked = await encryptBackup(text, k.publicFile);
+check('locked file holds no readable record content', !JSON.stringify(locked).includes('"l27_docs"') && !JSON.stringify(locked).includes('settings'), null);
+check('public key file has no private part', !k.publicFile.jwk.d, k.publicFile.jwk);
+const opened = await decryptBackup(JSON.parse(JSON.stringify(locked)), k.privateFile);
+check('opens with its private key, byte for byte the same', opened.text === text, opened.bytes);
+check('summary counts the records', summarize(opened.text).records === JSON.parse(text).l27_docs.length, summarize(opened.text));
+const err = async (f, key) => { try { await decryptBackup(f, key); return null; } catch (e) { return e.message; } };
+check('another key cannot open it', /different key/.test(await err(locked, other.privateFile)), await err(locked, other.privateFile));
+check('another key without its id cannot open it either', /does not open/.test(await err(locked, { jwk: other.privateFile.jwk })), null);
+const bad = { ...locked, data: locked.data.slice(0, 40) + (locked.data[40] === 'A' ? 'B' : 'A') + locked.data.slice(41) };
+check('a changed file is refused', /changed or damaged/.test(await err(bad, k.privateFile)), await err(bad, k.privateFile));
+const lied = { ...locked, plain_sha256: '0'.repeat(64) };
+check('a wrong checksum is refused', /checksum/.test(await err(lied, k.privateFile)), await err(lied, k.privateFile));
+const again = await encryptBackup(text, k.publicFile);
+check('each lock uses a fresh key and nonce', again.data !== locked.data && again.iv !== locked.iv, null);
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
