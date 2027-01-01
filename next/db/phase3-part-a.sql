@@ -7,6 +7,8 @@ alter table public.l27_docs
 
 -- A2. A server-side counter, so devices can ask for "everything changed since N" without trusting device clocks.
 create sequence if not exists public.l27_docs_seq;
+-- Existing rows get version 1 and a server order first, before the trigger exists, so their last-changed times stay as they are.
+update public.l27_docs set rev = 1, server_seq = nextval('public.l27_docs_seq') where server_seq is null;
 create or replace function public.l27_docs_stamp() returns trigger
 language plpgsql set search_path = public as $$
 begin
@@ -20,7 +22,6 @@ end $$;
 drop trigger if exists l27_docs_stamp on public.l27_docs;
 create trigger l27_docs_stamp before insert or update on public.l27_docs
   for each row execute function public.l27_docs_stamp();
-update public.l27_docs set server_seq = nextval('public.l27_docs_seq') where server_seq is null;
 create index if not exists l27_docs_user_seq on public.l27_docs (user_id, server_seq);
 
 -- A3. Every applied change is logged once by its operation id, so a change sent twice is applied once.

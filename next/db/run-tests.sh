@@ -15,10 +15,12 @@ psql -h /tmp/pgt -p 55432 -U postgres -X -q -c "drop database if exists l27test"
 $P -f /tmp/pgt/env.sql >/dev/null 2>&1  # the two roles exist once per server, so a re-run reports them as already there
 
 echo "== Part A on the V1 schema"
+$P -c "update l27_docs set updated_at = '2026-12-31 10:00+00'" >/dev/null
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partA.sql 2>&1); check "Part A runs with no error" '^$' "$(echo "$out" | grep -i error)"
 out=$($P -v ON_ERROR_STOP=1 -f /tmp/pgt/partA.sql 2>&1); check "Part A can run twice" '^$' "$(echo "$out" | grep -i error)"
 check "The database version is recorded once, even after two runs" '^1$' "$($P -c "select count(*) from l27_schema where version='v2-part-a'")"
 check "Devices can read the database version but not change it" '^1 permission denied' "$(echo $(as $A "select count(*) from l27_schema") $(as $A "delete from l27_schema" | grep -o 'permission denied'))"
+check "Part A leaves every record's data and last-changed time as it was" '^3$' "$($P -c "select count(*) from l27_docs where updated_at = '2026-12-31 10:00+00'")"
 check "Existing rows kept, version 1, server order filled" '^3\|3\|3$' "$($P -c "select count(*), count(*) filter (where rev = 1), count(server_seq) from l27_docs")"
 
 echo "== V1 still works after Part A"
