@@ -1,6 +1,6 @@
 # Level 27 development report
 
-Kept up to date during continuous development. Last update: **Jan 2, 2027, about 1 AM (Cairo)**.
+Kept up to date during continuous development. Last update: **Jan 2, 2027, about 1:15 AM (Cairo)**.
 
 Nothing was merged to `main`, nothing was deployed, and the production database, sign-in settings and your
 records were not touched. All work used synthetic data. The live app (V2 on `main`) was not changed.
@@ -11,8 +11,9 @@ records were not touched. All work used synthetic data. The live app (V2 on `mai
 | `claude/v2-stabilization` | Stabilization fixes; pod log screen taken out again (records kept); notification activation and task reminders; secure device linking, device list, sign out other devices, change password; isolated preview build | **Ready for your review.** Needs your deploy steps below before the new parts work on the account |
 | `claude/v3-intelligence` | Ask Level 27 (local, always available) plus optional Workers AI with a hard daily cap | **Preview only** (sample data) |
 | `claude/v4-ecosystem` | Connections hub; read-only Google Calendar gateway; CSV, Excel and PDF statement import; encrypted Drive backup client; Android companion source with widget | **Preview only.** Nothing connected |
+| `claude/v5-agent` | Personal Agent: automations, approval queue, history with undo, pause and emergency stop | **Prototype, preview only** (sample data) |
 
-Each branch is built on the one before, so V4 includes V3 and V2's work.
+Each branch is built on the one before, so V5 includes V4, V3 and V2's work.
 
 ## Previews (live since Jan 2, about 12:50 AM Cairo)
 Cloudflare Pages project `level27-preview`, free plan. Each preview is the demo with sample data: no sign-in, every
@@ -21,6 +22,7 @@ network call blocked, no search indexing. The build refuses to run if any file m
 - V2: https://claude-v2-stabilization.level27-preview.pages.dev/
 - V3: https://claude-v3-intelligence.level27-preview.pages.dev/
 - V4: https://claude-v4-ecosystem.level27-preview.pages.dev/
+- V5: https://claude-v5-agent.level27-preview.pages.dev/ (agent at `/next/#/agent`)
 - Test page on each: add `/next/test` (layout at 5 widths and the interaction tests)
 
 ## Real-browser results (Chromium, on the previews)
@@ -52,15 +54,47 @@ Found and fixed during these runs:
 - **Drive backups:** an upload client limited to files it creates (drive.file). It uploads only encrypted backups, downloads each one again to check it, and keeps 7 daily, 4 weekly and 12 monthly copies. No Drive button yet, because it needs your Google project.
 - **Android companion and widget:** Kotlin source that reads steps and sleep from Health Connect, read only, with **no internet permission**. It shares a file you import in Body → Import, so a value you typed still wins. The widget shows the countdown and today's steps. **This code has never been compiled:** the Android SDK can't be downloaded here.
 
+## Workers AI: your checks before it touches your account
+Written and tested here; **not deployed yet** (the Worker is with the Cloudflare setup now). "Tested" below means
+tested against the Worker's own code with a stand-in Workers AI, no network.
+
+| Your check | Where it stands |
+|---|---|
+| Unauthorized requests can't use your allowance | **Tested.** Every request needs your own preview key (a Worker secret you set, never in the page) or, later, your Supabase sign-in token for your user id, with its signature, expiry, project and role checked. Origin is only an extra filter. Missing, wrong, expired, other-user, other-project, anon-key, changed and unsigned tokens are all refused before any AI call. |
+| Simultaneous requests against the daily budget | **Tested with a stand-in.** The count lives in a Durable Object (Free plan), which handles one request at a time: 200 requests at once against a 150-call day let exactly 150 through. The same burst against a plain KV counter went over, so KV was dropped. Also 10 calls a minute, and the code can't go above 9,000 Neurons. **Still to do on Cloudflare itself** after deploy. |
+| Answer accuracy against Level 27's own calculations | **Tested.** The AI only rewords the built-in answer. For every suggested question, the checked answer used only the built-in answer's numbers, and drafts always come from the built-in engine. |
+| Exhausted quota, outages, invalid replies | **Tested.** Each ends in the built-in answer with a plain note: quota, outage, not JSON, invented numbers, claimed actions, missing key. |
+| Local engine works on its own | **Tested.** On this device only (the default) sends nothing; a built-in answer takes about 0.08 ms. |
+| No private information sent without permission | **Tested.** Only the question, the draft answer and the evidence cards go out. Health fields and day notes never do, and a source you turned off isn't sent. Nothing is sent unless you switch off "On this device only". |
+| Billing stays off | **Your dashboard step** (the API can't read billing): Workers & Pages, Plans says Free; Manage Account, Billing shows no paid subscription. |
+| Speed and average compute | **After deploy.** The Worker reports each call's time and Neurons, and `GET /usage` gives today's averages. Estimate: about 13 Neurons a question, so 6,000 a day is about 450 questions. |
+
+## V3 additions (Jan 2)
+- "What should I do first today?" ranks open tasks with the reason for each. It reads only and moves nothing.
+- Search: "find bank", "search for lunch" looks through task titles and notes and, where allowed, projects, learning and spending names. Never health fields or day notes.
+- Yearly summaries: "Summarize last year", "How did this year go?", plus This year and Last year in the period picker.
+
+## V5 Personal Agent (prototype, Jan 2)
+Built on its own branch, on sample data only. Nothing here sends, pays or contacts anyone.
+- **Triggers:** every day, week or month at a time; when a task is past its day; when the evening check-in isn't done; when money left falls below an amount.
+- **Actions:** briefing for today, reminder, draft plan for the week, add a task, move past-due tasks to today.
+- **Permissions:** briefings, reminders and drafts write only inside the run. Adding a task asks first unless you set that automation to "Run without asking". Moving tasks always waits in the approval queue, and the builder won't allow otherwise.
+- **Approval queue:** shows exactly what would change. Approving works it out again from your records at that moment, so a task you moved yourself isn't moved back. Unanswered approvals expire after 7 days.
+- **History and undo:** every run is kept with what it did. Undo puts moved tasks back and marks added tasks dropped; it never deletes, and leaves anything you changed since.
+- **Failure recovery:** a run is all or nothing. If a step fails, earlier steps are undone and Try again is offered.
+- **Pause and emergency stop:** pause stops all runs. Emergency stop, after a confirmation, switches every automation off and cancels waiting approvals. Clearing it leaves everything paused until you resume.
+- Missed daily runs are not made up; a weekly or monthly one runs once, late.
+- Tests: 10 rule checks, 4 screen checks.
+
 ## Tests, expected against actual (V4 branch, which includes V2 and V3)
 | Suite | Expected | Actual |
 |---|---|---|
-| Node app suites (19 files) | all pass | 185 of 185 |
+| Node app suites (22 files on V5) | all pass | all pass, including 16 Worker checks, 6 end-to-end AI checks and 10 agent checks |
 | Database rules, Part A + B + rollbacks (stand-in) | all pass | 105 of 105 |
 | Sync engine on the real SQL, with and without Part B | all pass | 29 of 29, 29 of 29 |
 | Device linking on the stand-in database | all pass | 7 of 7 |
 | Calendar connections table rules on the stand-in | all pass | 5 of 5 checks |
-| Headless screen runner (jsdom) | all screen tests | 56 of 76; the 20 misses are page reloads and layout that jsdom can't do |
+| Headless screen runner (jsdom, V5) | all screen tests | 62 of 82; the 20 misses are page reloads and layout that jsdom can't do |
 | Layout and interaction tests in a real browser | all pass | V2 70/70, V3 74/74, V4 77/77; every screen passes at 5 widths |
 
 ## Your checklist
@@ -68,7 +102,7 @@ Each step is free. None is needed for the live app to keep working. I've done ev
 
 **Previews (to review V2–V4 on a phone)**
 1. ~~Cloudflare Pages project~~ **Done Jan 2.** Connected through the Cloudflare connector; previews are live (links above).
-2. *(Optional, for V3's AI answers)* **Workers AI Worker** on your Cloudflare free plan: create the KV namespace, deploy `worker/ai`, then set `PREVIEW_AI_URL` in the Pages settings. Instructions: `worker/ai/README.md`. Don't add a payment method, so the free limit stays a hard stop.
+2. *(Optional, for V3's AI answers)* **Workers AI Worker** on your Cloudflare free plan: being deployed through the connector. Then your one step: add the secret `PREVIEW_KEY` (24+ characters you make up and keep) to the Worker, and paste the same key into the preview's Ask settings. Don't add a payment method, so the free limit stays a hard stop.
 
 **V2 account features (each needs your yes before I'd touch production)**
 3. **Deploy the new reminder function** (`push/index.ts` → `l27-push`), then turn on `pushV2` in `config.js`. Optional: set `L27_CRON_SECRET` and the matching header in the nightly job.
