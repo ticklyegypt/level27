@@ -1,3 +1,4 @@
+import { pinClock } from './time.js';
 // The preview's data store, on the V2 sync engine.
 // Every record is kept in this browser's IndexedDB ('l27v2-demo') and every change goes through the engine's outbox,
 // so it survives closing the app, is sent once, and a change made on two devices is merged or kept for review.
@@ -159,6 +160,6 @@ export async function resetDemo() {
   await boot({ ...opts, start: undefined });
 }
 // For the layout test page: the same preview, demo data only.
-export const testHooks = () => ({ sync, setNet, settle, pending, exportDemo, restorePreview, restoreSelected, makeConflict, conflictList, reset: resetDemo, otherDeviceChange, ready, data: () => clone(state()) });
+export const testHooks = () => ({ pinClock, sync, setNet, settle, pending, exportDemo, restorePreview, restoreSelected, makeConflict, conflictList, reset: resetDemo, otherDeviceChange, ready, data: () => clone(state()) });
 /** Close the store (used by the tests to act out closing and reopening the app). */
 export async function close() { await chain.catch(() => {}); await settle().catch(() => {}); eng?.stop(); eng = null; db?.close(); srv?.close?.(); bc?.close(); clearInterval(pullTimer); S = null; chain = Promise.resolve(); sync.conflict = null; sync.ready = false; }

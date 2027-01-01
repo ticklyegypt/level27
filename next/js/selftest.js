@@ -16,7 +16,8 @@ export async function runInteractionTests(frame, log) {
   const ok = (c, m) => { if (!c) throw new Error(m || 'check failed'); };
   const otherKeys = () => Object.keys(w.localStorage).filter(k => !k.startsWith(KEY)).sort().map(k => k + '=' + w.localStorage.getItem(k)).join('|');
   const before = otherKeys();
-  await booted(); await H().setNet('online'); await H().reset(); w.location.hash = '#/today'; await wait(600);
+  // A fixed Friday at noon in Cairo: a work day with the Friday check-in open, the 1st of a month.
+  H().pinClock?.(Date.parse('2027-01-01T10:00:00Z')); await booted(); await H().setNet('online'); await H().reset(); w.location.hash = '#/today'; await wait(600);
   const mm = () => w.__mm; // not used; money checks read the page
   const xp = (d, a) => (data().days[d]?.xp?.[a] || 0);
 
@@ -170,6 +171,6 @@ export async function runInteractionTests(frame, log) {
       if ($$('[tabindex]').some(e => +e.getAttribute('tabindex') > 0)) bad.push(h + ' tab order changed'); }
     ok(!bad.length, bad.slice(0, 3).join(', ')); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
-  await H().setNet('online'); await H().reset();
+  await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;
 }
