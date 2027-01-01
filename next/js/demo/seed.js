@@ -29,7 +29,7 @@ export function seed() {
     days[x] = d;
   }
   // a money report a few days ago, so "Money left" has an actual figure
-  const rep = addDays(T, -3); if (days[rep]) { days[rep].moneyLeft = 5400; days[rep].xp.money = (days[rep].xp.money || 0) + 10; }
+  const rep = monthKey(addDays(T, -3)) === monthKey(T) ? addDays(T, -3) : T; // keep the report inside this month if (days[rep]) { days[rep].moneyLeft = 5400; days[rep].xp.money = (days[rep].xp.money || 0) + 10; }
   const mk = monthKey(T), pm = prevMonth(mk), ppm = prevMonth(pm);
   const months = { [ppm]: { start: 11000, setAt: ppm + '-01', paid: { d1: 'own' } }, [pm]: { start: 11500, setAt: pm + '-01', paid: { d1: 'own', d2: 'own' } }, [mk]: { start: 12000, setAt: mk + '-01', paid: { d1: 'own' }, toGoals: { g1: 500 } } };
   const t = (id, o) => [id, { title: '', space: 'personal', area: 'mind', date: T, first: T, created: 0, main: false, done: false, priority: 'normal', status: 'open', ...o }];

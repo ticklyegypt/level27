@@ -3,6 +3,8 @@
 const W = [360, 390, 768, 1280], box = document.getElementById('frames'), out = document.getElementById('out'), sel = document.getElementById('route');
 box.innerHTML = W.map(w => `<div class="f"><b>${w} px</b><iframe style="width:${w}px" title="Preview at ${w} pixels"></iframe></div>`).join('');
 const frames = [...box.querySelectorAll('iframe')];
+const errors = [];
+frames.forEach((f, i) => f.addEventListener('load', () => { f.contentWindow.addEventListener('error', e => errors.push(`${W[i]}px: ${e.message}`)); f.contentWindow.addEventListener('unhandledrejection', e => errors.push(`${W[i]}px: ${e.reason}`)); }));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 function check(f) {
   const d = f.contentDocument, w = f.contentWindow.innerWidth, probs = [];
@@ -10,6 +12,7 @@ function check(f) {
   for (const el of d.querySelectorAll('main *, .nav *, .top *')) { const r = el.getBoundingClientRect(); if (r.width && r.right > w + 1 && !el.closest('.tabs,.seg,.steps,[style*="overflow"]')) { probs.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} sticks out ${Math.round(r.right - w)}px`); if (probs.length > 6) break; } }
   for (const el of d.querySelectorAll('button, a[href], input, select, textarea')) { const name = el.getAttribute('aria-label') || el.textContent.trim() || el.title || (el.id && d.querySelector(`label[for="${el.id}"]`)) || el.closest('label') || el.placeholder; if (!name) probs.push(`${el.tagName.toLowerCase()} without a name`); }
   for (const el of d.querySelectorAll('main button, .nav a')) { const r = el.getBoundingClientRect(); if (r.width && (r.width < 24 || r.height < 24)) probs.push(`small tap target ${Math.round(r.width)}x${Math.round(r.height)}: ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)}`); }
+  if (errors.length) probs.push('script error: ' + errors.splice(0).join(', '));
   return [...new Set(probs)];
 }
 async function show(route) { frames.forEach(f => { if (!f.src) f.src = 'index.html' + route; else f.contentWindow.location.hash = route; }); await wait(700); return frames.map((f, i) => ({ w: W[i], probs: check(f) })); }
