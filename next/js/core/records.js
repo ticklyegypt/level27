@@ -27,10 +27,6 @@ export function fromRecords(list) {
   const st = S.settings;
   st.habits ||= {}; st.debts ||= []; st.longDays ||= []; st.trainDays ||= []; st.path ||= { rate: {}, track: null, done: [] };
   st.reminders ||= {}; st.name ||= 'You'; st.city ||= 'Cairo';
-  for (const key of ['check','review','prayers','month','ice','payments','goals','career']) {
-    const old = st.reminders[key];
-    if (typeof old === 'boolean') st.reminders[key] = { on: old };
-  }
   for (const [id,d] of Object.entries(S.days)) { d.date ||= id; d.xp ||= {}; d.prayers ||= []; d.spends ||= []; d.habits ||= {}; }
   for (const g of Object.values(S.goals)) if (g.opening == null) { g.opening = +g.saved || 0; g.moves ||= []; }
   S.learning ||= []; S.careerItems ||= []; S.timeline ||= [];

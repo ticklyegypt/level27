@@ -35,7 +35,7 @@ export function buildSuggestions(S, T, { long = false, seed = 0, exclude = [] } 
   const L14 = lastN(14, addDays(T, -1)).map(x => S.days[x]).filter(Boolean);
   if (L14.length >= 5) {
     const hs = Object.entries(S.settings.habits || {}).map(([k, n]) => [n, L14.filter(x => x.habits?.[k] === 'yes').length / L14.length]).sort((a, b) => a[1] - b[1])[0];
-    if (hs && hs[1] < 0.7) add({ title: `Keep "${hs[0]}" tonight`, area: 'mind', why: `Kept ${Math.round(hs[1] * 14)} of the last 14 days` });
+    if (hs && hs[1] < 0.7) add({ title: "Take a moment to review your habits", area: 'mind', why: `Kept ${Math.round(hs[1] * 14)} of the last 14 days` });
     const pm = PRAYERS.map(p => [p, L14.filter(x => (x.prayers || []).includes(p)).length]).sort((a, b) => a[1] - b[1])[0];
     if (pm && pm[1] < L14.length * 0.8) add({ title: `Pray ${pm[0]} on time today`, area: 'faith', why: `Marked ${pm[1]} of the last ${L14.length} days` });
     const wa = L14.reduce((a, x) => a + (x.water || 0), 0) / L14.length, g = S.settings.waterGoal || 8;

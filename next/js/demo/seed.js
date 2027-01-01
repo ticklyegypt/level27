@@ -5,7 +5,7 @@ function rng(seed) { let h = seed >>> 0; return () => { h = Math.imul(h ^ (h >>>
 export function seed() {
   const T = today(), r = rng(2027), pick = a => a[Math.floor(r() * a.length)], n = (a, b) => Math.round(a + r() * (b - a));
   const created = addDays(T, -74), longDays = [6, 0, 1], trainDays = [2, 3, 4, 5];
-  const settings = { created, name: 'Sample player', city: 'Cairo', habits: { a: 'No sweets after 8 PM', b: 'Screens off by midnight' }, pin: '', pinLock: false,
+  const settings = { created, name: 'Sample player', city: 'Cairo', habits: { a: 'Read a few pages', b: 'Screens off by midnight' }, pin: '', pinLock: false,
     debts: [{ id: 'd1', name: 'Phone instalment', monthly: 1200, total: 14400, start: monthKey(addDays(T, -300)), end: monthKey(addDays(T, 60)), dueDay: 5 }, { id: 'd2', name: 'Course fees', monthly: 800, total: 4800, start: monthKey(addDays(T, -90)), end: monthKey(addDays(T, 120)), dueDay: 10 }],
     longDays, longLabel: 'Long day', workName: 'Work', trainDays, waterGoal: 8,
     countdown: { label: 'Sample countdown', date: addDays(T, 150), from: addDays(T, -210), started: true, extra: [{ from: addDays(T, -160), to: addDays(T, -131) }] },
