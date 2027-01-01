@@ -125,7 +125,8 @@ function banners(S, T) {
 
 export function render(S) {
   const T = today();
-  return `<div class="grid" style="margin-top:16px">${heroCard(S, T)}<div>${banners(S, T)}${summaryCard(S, T)}${countdownCard(S, T)}</div></div>
+  const b = banners(S, T);
+  return `${b ? `<div class="banners" style="margin-top:16px">${b}</div>` : ''}<div class="grid" style="margin-top:16px">${heroCard(S, T)}<div>${summaryCard(S, T)}${countdownCard(S, T)}</div></div>
   <div class="grid"><div>${prioritiesCard(S, T)}</div><div>${insightsCard(S, T)}</div></div>
   ${tilesRow(S, T)}
   <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div><div class="span">${podCard(S, T)}</div></div>
