@@ -64,10 +64,11 @@ export function mockProvider(mode = 'faithful', delay = 30) {
  * running on your own computer. The key stays on that server; this page only ever holds the endpoint's address.
  * Not connected tonight and not tested against a real service. Off unless you set it up and turn it on.
  */
-export function endpointProvider({ url, name = 'Your AI endpoint', fetchImpl = globalThis.fetch }) {
+export function endpointProvider({ url, name = 'Your AI endpoint', fetchImpl = globalThis.fetch, headers = () => ({}) }) {
   return { id: 'endpoint', name, available: () => !!url && typeof fetchImpl === 'function',
     async complete({ question, local, bundle, signal }) {
-      const res = await fetchImpl(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ system: SYSTEM, question, draft: local.answer, evidence: bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }) });
+      const res = await fetchImpl(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...(headers() || {}) }, body: JSON.stringify({ system: SYSTEM, question, draft: local.answer, evidence: bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }) });
+      if (res.status === 401) throw Object.assign(new Error('The AI service needs your key or sign-in.'), { code: 'unavailable' });
       if (res.status === 429) throw Object.assign(new Error('The AI service says the limit is reached.'), { code: 'quota' });
       if (!res.ok) throw Object.assign(new Error('The AI service answered ' + res.status + '.'), { code: 'unavailable' });
       return res.json();

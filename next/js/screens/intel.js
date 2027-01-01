@@ -19,10 +19,12 @@ const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week'
 // Kept under the demo's own storage key, so it sits with the sample data and is cleared with it.
 const NS = 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
 const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, ...(store.get(KEY + ':prefs') || {}) });
+// The preview's AI key: only you hold it. It is kept in this browser's sample-data storage and cleared with it.
+const aiKey = () => store.get(KEY + ':aikey') || '';
 let prefs = loadPrefs(), conv = loadConv(), busy = null, openWhy = new Set();
 // Workers AI is used only when its Worker address is set (after you set it up); the built-in answer is always the fallback.
 const AI_URL = typeof window !== 'undefined' ? window.L27_PREVIEW?.aiUrl || window.L27_CONFIG?.aiUrl || '' : '';
-const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI' }) } : {}) };
+const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI', headers: () => { const k = aiKey(); return k ? { 'x-l27-key': k } : {}; } }) } : {}) };
 const assistant = createAssistant({ getState: state, today, provider: prefs.localOnly ? localRules : (providers[prefs.provider] || localRules), store,
   settings: { get localOnly() { return prefs.localOnly; }, get dailyLimit() { return prefs.dailyLimit; }, timeoutMs: 8000 } });
 
@@ -64,6 +66,7 @@ function settingsCard() {
     <div class="row nowrap" style="gap:8px" ${prefs.period === 'custom' ? '' : 'hidden'} id="iq-custom"><label class="field grow"><span>From</span><input class="input" type="date" name="from" value="${esc(prefs.from)}"></label><label class="field grow"><span>To</span><input class="input" type="date" name="to" value="${esc(prefs.to)}"></label></div>
     <label class="row nowrap" style="gap:8px"><input type="checkbox" name="localOnly" ${prefs.localOnly ? 'checked' : ''}> On this device only (no AI service is called)</label>
     <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option><option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
+    ${AI_URL ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>` : ''}
     <label class="field"><span>Keep conversations</span><select class="input" name="retention"><option value="session" ${prefs.retention === 'session' ? 'selected' : ''}>Until I leave this screen</option><option value="7d" ${prefs.retention === '7d' ? 'selected' : ''}>7 days, on this device</option><option value="30d" ${prefs.retention === '30d' ? 'selected' : ''}>30 days, on this device</option></select></label>
     <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. ${AI_URL ? 'Workers AI runs on the free plan with a daily limit; past it, you get the built-in answer.' : 'No AI service is set up in this preview.'}</p>
     <button class="btn ghost sm" type="button" data-act="iq-forget">Forget conversations</button></form>`, { icon: 'lock' });
@@ -114,6 +117,8 @@ export const actions = {
   'iq-cancel': () => busy?.abort(),
   'iq-evidence': el => { const m = conv[+el.dataset.i]; openSheet({ title: 'Evidence', wide: true, body: evidenceList(m) }); },
   'iq-discard': () => { const m = last(); if (m) { m.draftsDone = 'Drafts discarded. Nothing was changed.'; saveConv(); rerender(); } },
+  'iq-savekey': () => { const v = document.getElementById('iq-key')?.value.trim() || ''; if (v.length < 24) { toast('That key is too short'); return; } store.set(KEY + ':aikey', v); assistant.clearCache(); toast('Key saved on this device'); rerender(); },
+  'iq-forgetkey': () => { store.set(KEY + ':aikey', ''); assistant.clearCache(); toast('Key forgotten'); rerender(); },
   'iq-forget': () => { conv = []; store.set(KEY + ':conv', []); assistant.clearCache(); toast('Conversations forgotten'); rerender(); },
   'iq-why': el => { const id = el.dataset.id; openWhy.has(id) ? openWhy.delete(id) : openWhy.add(id); rerender(); },
   'iq-ins': el => { update(st => { setInsightState(st, el.dataset.id, el.dataset.v, today()); }); toast({ dismiss: 'Dismissed', irrelevant: 'Marked not relevant', later: 'Back in 3 days' }[el.dataset.v]); }
