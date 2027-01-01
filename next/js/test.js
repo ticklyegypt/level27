@@ -2,6 +2,7 @@
 // and that every button and field has a name. Same origin, so it reads the frames directly.
 const AUTO = new URLSearchParams(location.search).has('it');
 const W = AUTO ? [1280] : [360, 390, 768, 1280], box = document.getElementById('frames'), out = document.getElementById('out'), sel = document.getElementById('route');
+if (AUTO) { box.setAttribute('aria-hidden', 'true'); box.style.cssText = 'position:absolute;left:-3000px;top:0'; }
 box.innerHTML = W.map(w => `<div class="f"><b>${w} px</b><iframe style="width:${w}px" title="Preview at ${w} pixels"></iframe></div>`).join('');
 const frames = [...box.querySelectorAll('iframe')];
 const errors = [];
@@ -25,4 +26,4 @@ if (!AUTO) setTimeout(async () => report(frames.map((f, i) => ({ w: W[i], probs:
 
 document.getElementById('it').onclick = async () => { const { runInteractionTests } = await import('./selftest.js'); const ol = document.getElementById('itout'); const show = rs => { ol.innerHTML = rs.map(([p, n]) => `<li class="${p ? 'good' : 'bad'}">${p ? 'Pass' : 'FAIL'}: ${n.replace(/</g, '&lt;')}</li>`).join(''); }; const rs = await runInteractionTests(frames.at(-1), show); const f = rs.filter(r => !r[0]).length; out.className = f ? 'bad' : 'good'; out.textContent = `Interaction tests: ${rs.length - f} of ${rs.length} pass`; window.IT = out.textContent; };
 
-if (AUTO) setTimeout(async () => { await document.getElementById('it').onclick(); box.style.display = 'none'; }, 1500);
+if (AUTO) setTimeout(async () => { await document.getElementById('it').onclick(); }, 1500);
