@@ -19,6 +19,8 @@ const cal = syntheticCalendar(), health = syntheticHealthConnect({ permission: '
 const hub = createHub(hubStore, [cal, health], { flags });
 const persist = () => { try { localStorage.setItem(NS, JSON.stringify({ hub: hubStore })); } catch { /* storage off */ } };
 let paste = null; // {grid, map, plan, recon}
+// A demo reset clears the stored sample connections; forget the ones held in memory too.
+addEventListener('l27-demo-reset', () => { Object.assign(hubStore, { connections: {}, cursors: {}, external: {}, runs: [] }); health.device.permission = 'ask'; paste = null; });
 const rerender = () => dispatchEvent(new Event('hashchange'));
 const when = t => t ? new Date(t).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never';
 const STATUS = { off: ['Not connected', ''], connected: ['Connected', 'ok'], error: ['Problem', 'danger'], revoked: ['Access taken back', 'warn'] };
