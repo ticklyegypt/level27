@@ -67,12 +67,31 @@ export function mockProvider(mode = 'faithful', delay = 30) {
 export function endpointProvider({ url, name = 'Your AI endpoint', fetchImpl = globalThis.fetch, headers = () => ({}) }) {
   return { id: 'endpoint', name, available: () => !!url && typeof fetchImpl === 'function',
     async complete({ question, local, bundle, signal }) {
-      const res = await fetchImpl(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...(headers() || {}) }, body: JSON.stringify({ system: SYSTEM, question, draft: local.answer, evidence: bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }) });
+      const res = await fetchImpl(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...((await headers()) || {}) }, body: JSON.stringify({ system: SYSTEM, question, draft: local.answer, evidence: bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }) });
       if (res.status === 401) throw Object.assign(new Error('The AI service needs your key or sign-in.'), { code: 'auth' });
       if (res.status === 429) throw Object.assign(new Error('The AI service says the limit is reached.'), { code: 'quota' });
       if (!res.ok) throw Object.assign(new Error('The AI service answered ' + res.status + '.'), { code: 'unavailable' });
       return res.json();
     } };
+}
+
+// ---- imported bank rows stay on this device ----
+// Rows from a bank statement you imported never go to an AI service (your rule of Jan 1). An answer that rests on a
+// month holding imported rows, or on a report across such a month, is given by the built-in rules and nothing is sent.
+export function importedMonths(S) {
+  const out = new Set();
+  for (const d of Object.values(S?.days || {})) if ([...(d?.spends || []), ...(d?.incomes || [])].some(x => x && x.src)) out.add(String(d.date || '').slice(0, 7));
+  return out;
+}
+export function restsOnImported(S, bundle) {
+  const ms = importedMonths(S); if (!ms.size) return false;
+  return (bundle || []).some(b => {
+    const [k, a = '', ...r] = String(b.source_id).split(':');
+    if (k === 'month') return ms.has(a);
+    if (k === 'day' && r[0] === 'spend') return ms.has(a.slice(0, 7));
+    if (k === 'report') { const from = a.slice(0, 7), to = String(r[0] || a).slice(0, 7); for (const m of ms) if (m >= from && m <= to) return true; }
+    return false;
+  });
 }
 
 // ---- the assistant ----
@@ -97,6 +116,7 @@ export function createAssistant({ getState, today, provider = localRules, settin
     const note = (w) => ({ ...local.response, warnings: [...local.response.warnings, w] });
     // The engine alone: local-only mode, no provider, a refused or unsupported question, or nothing to reword.
     if (settings.localOnly || provider.id === 'local' || !provider.complete || ['medical', 'transaction', 'unsupported'].includes(local.intent)) return done(local.response, 'ok', 'local');
+    if (restsOnImported(S, local.bundle)) return done(note('This uses rows from a bank statement you imported, which stay on this device, so this is the built-in answer.'), 'ok', 'local');
     if (!provider.available()) return done(note('The AI service is not available, so this is the built-in answer.'), 'unavailable', 'local');
     const used = +(store.get(countKey()) || 0);
     if (used >= limit()) return done(note(`You've reached today's limit of ${limit()} AI answers, so this is the built-in answer.`), 'limit', 'local');

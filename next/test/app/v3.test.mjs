@@ -183,3 +183,20 @@ test('a yearly summary adds money month by month and counts the whole year', () 
   assert.match(r.response.answer, /^2026: 1 task done and 1 evening check-in over 1 day with records, out of 365\. Across 1 month with money set, 9,000 EGP came in, 2,500 EGP was spent/);
   const y = ask(fixture(), 'How did this year go?'); assert.equal(y.period.kind, 'this_year');
 });
+
+test('an answer that rests on imported bank rows is never sent to an AI service', async () => {
+  const S = fixture(); S.days['2027-01-18'].spends.push({ id: 'b1', a: 900, c: 'shopping', n: 'Card purchase', t: 1, src: 'bank:abc' });
+  let calls = 0; const spy = { id: 'spy', name: 'Spy', available: () => true, complete: async () => { calls++; return {}; } };
+  const a = createAssistant({ getState: () => S, today: () => T, provider: spy, store: memoryStore() });
+  const r = await a.ask({ query: 'How much did I spend this month?' });
+  assert.equal(calls, 0); assert.equal(r.meta.source, 'local'); assert.match(r.response.warnings.join(' '), /bank statement you imported/);
+  const r2 = await a.ask({ query: 'What should I focus on today?' });
+  assert.equal(r2.meta.source === 'local' && calls === 0, false, 'a question that does not touch money still reaches the service');
+});
+test('the AI request carries sign-in headers worked out at send time', async () => {
+  const { endpointProvider } = await import('../../js/intel/assistant.js');
+  const seen = []; const fetchImpl = async (u, o) => { seen.push(o.headers); return { ok: true, status: 200, json: async () => ({}) }; };
+  const p = endpointProvider({ url: 'https://ai.example', fetchImpl, headers: async () => ({ Authorization: 'Bearer T' }) });
+  await p.complete({ question: 'q', local: { answer: 'a' }, bundle: [] });
+  assert.equal(seen[0].Authorization, 'Bearer T');
+});
