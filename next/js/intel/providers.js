@@ -189,3 +189,18 @@ export function voiceMode(prefs = {}, support = voiceSupport(), onDeviceReady = 
   if (prefs.voiceCloudOk) return { ok: true, mode: 'browser-cloud', reason: "you allowed the browser's speech service" };
   return { ok: false, mode: null, reason: "this browser's speech input may send audio to its maker; allow it first" };
 }
+
+/**
+ * Spoken answers (V8 step 3). Picks a voice that speaks on this device (localService) for the answer's language, and
+ * never an online voice: the answer text would then go to the browser's maker. Returns {voice, reason}; no voice means
+ * nothing is read aloud. Pure, so it is tested without a browser.
+ */
+export function pickLocalVoice(voices = [], lang = 'en') {
+  const base = String(lang || 'en').toLowerCase().split('-')[0];
+  const local = voices.filter(v => v && v.localService);
+  const match = local.find(v => String(v.lang || '').toLowerCase().startsWith(base));
+  if (match) return { voice: match, reason: 'on this device' };
+  return { voice: null, reason: voices.some(v => String(v.lang || '').toLowerCase().startsWith(base)) ? 'the only voices for this language are made online, so nothing is read aloud' : 'no voice for this language on this device' };
+}
+/** The text read aloud: the checked answer only, never the evidence, drafts or record ids. */
+export const speechText = response => String(response?.answer || '').replace(/\s+/g, ' ').trim().slice(0, 1200);

@@ -171,3 +171,21 @@ test('the Ask screen sends every AI call through the V8 router, with its privacy
   assert.doesNotMatch(src, /endpointProvider\(/, 'no direct call to an AI service that skips the router');
   assert.match(src, /prefs\.localOnly \|\| prefs\.provider === 'local' \? localRules : router/);
 });
+
+test('spoken answers: only a voice on this device, matching the language; an online voice is never used', () => {
+  const v = (name, lang, localService) => ({ name, lang, localService });
+  assert.equal(P.pickLocalVoice([v('Online EN', 'en-US', false), v('Device EN', 'en-GB', true)], 'en').voice.name, 'Device EN');
+  const only = P.pickLocalVoice([v('Online AR', 'ar-EG', false)], 'ar');
+  assert.equal(only.voice, null); assert.match(only.reason, /made online/);
+  assert.equal(P.pickLocalVoice([v('Device EN', 'en-US', true)], 'ar').voice, null);
+  assert.equal(P.pickLocalVoice([], 'en').voice, null);
+});
+test('spoken answers read the checked answer text only, never records or drafts', () => {
+  const t = P.speechText({ answer: 'You finished  3 tasks.\n', evidence_refs: ['tasks/t1'], draft_actions: [{ title: 'x' }] });
+  assert.equal(t, 'You finished 3 tasks.'); assert.equal(P.speechText(null), '');
+});
+test('the Ask screen keeps spoken answers off until switched on, and speaks only through pickLocalVoice', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../../js/screens/intel.js', import.meta.url), 'utf8');
+  assert.match(src, /voiceOut: false,/); assert.match(src, /pickLocalVoice\(speechSynthesis\.getVoices\(\)/); assert.match(src, /speechText\(m\.response\)/);
+  assert.equal((src.match(/speechSynthesis\.speak\(/g) || []).length, 1);
+});

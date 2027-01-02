@@ -12,14 +12,14 @@ import { SUGGESTED, applyDrafts, answer as engineAnswer } from '../intel/engine.
 import { SOURCES, LOCKED_OUT, DEFAULT_SOURCES } from '../intel/contracts.js';
 import { createAssistant, localRules, mockProvider, liveCheck } from '../intel/assistant.js';
 import { visibleInsights, setInsightState } from '../intel/insights.js';
-import { createRegistry, createRouter, createBudget, defineProvider, workersAiProvider } from '../intel/providers.js';
+import { createRegistry, createRouter, createBudget, defineProvider, workersAiProvider, pickLocalVoice, speechText } from '../intel/providers.js';
 
 export const title = 'Ask Level 27';
 const KEY = 'l27v3-intel', LABEL = { tasks: 'Tasks', money: 'Money', savings: 'Savings', career: 'Career', projects: 'Projects', checkins: 'Check-ins', notes: 'Day notes', health: 'Health and body' };
 const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week', 'This week'], ['last_week', 'Last week'], ['this_month', 'This month'], ['last_month', 'Last month'], ['this_year', 'This year'], ['last_year', 'Last year'], ['custom', 'Pick dates']];
 // Kept under the demo's own storage key, so it sits with the sample data and is cleared with it.
 const NS = 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
-const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, ...(store.get(KEY + ':prefs') || {}) });
+const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, voiceOut: false, ...(store.get(KEY + ':prefs') || {}) });
 // The preview's AI key: only you hold it. It is kept in this browser's sample-data storage and cleared with it.
 const aiKey = () => store.get(KEY + ':aikey') || '';
 let prefs = loadPrefs(), conv = loadConv(), busy = null, openWhy = new Set();
@@ -74,7 +74,7 @@ function message(m, i) {
   const r = m.response;
   return `<div class="iq-a" id="iq-m${i}"><div class="row nowrap"><b class="grow">Level 27</b>${chip(m.source === 'local' ? 'Built-in answer' : 'AI, checked', m.source === 'local' ? '' : 'info')}</div><p>${esc(r.answer)}</p>
     ${r.assumptions.map(a => `<p class="xs mute">${esc(a)}</p>`).join('')}${[...r.warnings.filter(w => !['evidence missing', 'data excluded'].includes(w)), stateNote(m)].filter(Boolean).map(w => `<p class="xs" style="color:var(--warn-ink,#8A4B00)">${esc(w)}</p>`).join('')}
-    <button class="btn sm ghost" data-act="iq-evidence" data-i="${i}">${icon('list')} Evidence (${m.bundle.length})</button>${i === conv.length - 1 ? drafts(m) : ''}</div>`;
+    <button class="btn sm ghost" data-act="iq-evidence" data-i="${i}">${icon('list')} Evidence (${m.bundle.length})</button>${canSpeak() && prefs.voiceOut ? ` <button class="btn sm ghost" data-act="iq-speak" data-i="${i}">Read aloud</button> <button class="btn sm ghost" data-act="iq-stopspeak">Stop</button>` : ''}${i === conv.length - 1 ? drafts(m) : ''}</div>`;
 }
 function insightsCard(S, T) {
   const xs = visibleInsights(S, T);
@@ -88,6 +88,7 @@ function settingsCard() {
     <label class="row nowrap" style="gap:8px"><input type="checkbox" name="localOnly" ${prefs.localOnly ? 'checked' : ''}> On this device only (no AI service is called)</label>
     <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option><option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
     ${AI_URL ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" enterkeyhint="done" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-aitest">Test the AI service</button><p class="xs mute">About 17 calls on sample data: speed, usage, the key check and the per-minute limit.</p>' : ''}` : ''}
+    ${canSpeak() ? `<label class="row nowrap" style="gap:8px"><input type="checkbox" name="voiceOut" ${prefs.voiceOut ? 'checked' : ''}> Read answers aloud when I tap Read aloud (a voice on this device only; the records are never read)</label>` : ''}
     <label class="field"><span>Keep conversations</span><select class="input" name="retention"><option value="session" ${prefs.retention === 'session' ? 'selected' : ''}>Until I leave this screen</option><option value="7d" ${prefs.retention === '7d' ? 'selected' : ''}>7 days, on this device</option><option value="30d" ${prefs.retention === '30d' ? 'selected' : ''}>30 days, on this device</option></select></label>
     <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. ${AI_URL ? 'Workers AI runs on the free plan with a daily limit; past it, you get the built-in answer.' : 'No AI service is set up in this preview.'}</p>
     <button class="btn ghost sm" type="button" data-act="iq-forget">Forget conversations</button></form>`, { icon: 'lock' });
@@ -120,13 +121,14 @@ async function ask(q) {
   finally { busy = null; saveConv(); rerender(); }
 }
 function rerender() { dispatchEvent(new Event('hashchange')); }
+const canSpeak = () => typeof window !== 'undefined' && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function';
 
 export function bind(root) {
   const f = root.querySelector('#iq-form');
   if (f) f.onsubmit = e => { e.preventDefault(); const v = f.elements.namedItem('q').value; if (!v.trim()) { f.querySelector('.err').hidden = false; return; } ask(v); };
   const s = root.querySelector('#iq-set');
   // The key box sits in this form too: leaving it (as a tap on Save key does on a phone) must not redraw the form and empty it.
-  if (s) s.onchange = e => { if (e?.target?.id === 'iq-key') return; const el = s.elements; prefs = { ...prefs, sources: [...s.querySelectorAll('[name=src]:checked')].map(x => x.value), period: el.namedItem('period').value, from: el.namedItem('from').value, to: el.namedItem('to').value, localOnly: el.namedItem('localOnly').checked, provider: el.namedItem('provider').value, retention: el.namedItem('retention').value }; savePrefs(); saveConv(); rerender(); };
+  if (s) s.onchange = e => { if (e?.target?.id === 'iq-key') return; const el = s.elements; prefs = { ...prefs, sources: [...s.querySelectorAll('[name=src]:checked')].map(x => x.value), period: el.namedItem('period').value, from: el.namedItem('from').value, to: el.namedItem('to').value, localOnly: el.namedItem('localOnly').checked, provider: el.namedItem('provider').value, voiceOut: el.namedItem('voiceOut') ? el.namedItem('voiceOut').checked : prefs.voiceOut, retention: el.namedItem('retention').value }; savePrefs(); saveConv(); rerender(); };
   const d = root.querySelector('#iq-drafts');
   if (d) d.onsubmit = e => { e.preventDefault(); const m = last(), picked = [...d.querySelectorAll('[name=pick]:checked')].map(x => x.value); if (!picked.length) { d.querySelector('.err').hidden = false; return; }
     const edited = m.response.draft_actions.map(x => ({ ...x, title: d.elements.namedItem('t-' + x.id).value, date: d.elements.namedItem('d-' + x.id).value }));
@@ -137,6 +139,13 @@ export function bind(root) {
 export const actions = {
   'iq-suggest': el => ask(el.dataset.q),
   'iq-cancel': () => busy?.abort(),
+  'iq-speak': el => {
+    const m = conv[+el.dataset.i]; if (!m?.response || !canSpeak() || !prefs.voiceOut) return;
+    const { voice, reason } = pickLocalVoice(speechSynthesis.getVoices(), document.documentElement.lang || 'en');
+    if (!voice) { toast('Nothing read aloud: ' + reason); return; }
+    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(speechText(m.response)); u.voice = voice; u.lang = voice.lang; speechSynthesis.speak(u);
+  },
+  'iq-stopspeak': () => { if (canSpeak()) speechSynthesis.cancel(); },
   'iq-evidence': el => { const m = conv[+el.dataset.i]; openSheet({ title: 'Evidence', wide: true, body: evidenceList(m) }); },
   'iq-discard': () => { const m = last(); if (m) { m.draftsDone = 'Drafts discarded. Nothing was changed.'; saveConv(); rerender(); } },
   'iq-savekey': () => { const v = document.getElementById('iq-key')?.value.trim() || ''; if (v.length < 24) { toast('That key is too short'); return; } store.set(KEY + ':aikey', v); assistant.clearCache(); toast('Key saved on this device'); rerender(); },
