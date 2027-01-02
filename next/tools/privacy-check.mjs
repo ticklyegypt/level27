@@ -57,6 +57,7 @@ export function addedLines(diff) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const a = process.argv.slice(2);
   if (a[0] === '--hash') { for (const v of a.slice(1)) { const s = randomBytes(8).toString('hex'); console.log(`${s}:${hash(s, /\d/.test(v) ? v.replace(/,/g, '') : v.toLowerCase())}`); } process.exit(0); }
+  if (a[0] !== '--stdin' && a.length < 2) { console.error('Use: node next/tools/privacy-check.mjs <from> <to>   or   --stdin   or   --hash <value>'); process.exit(2); }
   const diff = a[0] === '--stdin' ? readFileSync(0, 'utf8').split('\n').map(t => '+' + t).join('\n').replace(/^/, '+++ b/stdin\n@@ -0,0 +1 @@\n')
     : execFileSync('git', ['diff', '--no-color', '-U0', `${a[0]}..${a[1]}`], { encoding: 'utf8', maxBuffer: 1 << 28 });
   const list = loadList(), found = check(addedLines(diff), list);
