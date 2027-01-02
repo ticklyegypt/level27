@@ -121,3 +121,14 @@ test('an error inside still answers with CORS headers, so the app gets a reply a
   const env = env0({ BUDGET: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error('boom'); } }) } });
   const r = await handle(req(good), env); assert.equal(r.status, 500); assert.equal(r.headers.get('Access-Control-Allow-Origin'), ORIGIN); assert.equal(env.AI.calls, 0);
 });
+
+test('the model call asks for no JSON mode, and a reply with words around the JSON is still read', async () => {
+  const env = env0({ AI: { calls: 0, async run(m, o) { this.calls++; this.last = o; return { response: 'Sure! {"answer":"3 tasks are open.","evidence_refs":["task:t1"]} Hope that helps.', usage: { prompt_tokens: 100, completion_tokens: 20 } }; } } });
+  const r = await handle(req(good), env); assert.equal(r.status, 200); assert.equal((await r.json()).answer, '3 tasks are open.'); assert.equal(env.AI.last.response_format, undefined);
+  assert.equal(W.readJson('no json here'), null); assert.equal(W.readJson('[1,2]'), null);
+});
+test('a failed model call says why, gives back its reserved Neurons, and keeps CORS', async () => {
+  const env = env0({ AI: { calls: 0, async run() { this.calls++; throw new Error('5006: Type mismatch of response_format'); } } });
+  const r = await handle(req(good), env), b = await r.json(); assert.equal(r.status, 502); assert.match(b.detail, /5006/); assert.equal(r.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  const used = [...env.BUDGET.obj.storage.m.values()].find(v => v.calls); assert.equal(used.neurons, 0); assert.equal(used.calls, 1);
+});
