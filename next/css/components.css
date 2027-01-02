@@ -145,3 +145,8 @@ textarea.input { min-height: 90px; resize: vertical; }
 details > summary { cursor: pointer; list-style: none; } details > summary::-webkit-details-marker { display: none; }
 details > summary .chev { transition: transform .2s; } details[open] > summary .chev { transform: rotate(90deg); }
 .breath { width: 180px; height: 180px; margin: 24px auto; border-radius: 50%; background: radial-gradient(circle, rgba(124,58,237,.55), transparent 70%); transform: scale(.6); transition: transform 4s ease-in-out; } .breath.big { transform: scale(1); }
+
+/* Rows with their own buttons (Inbox: Today, Tomorrow; Overdue: Today, Let go). On a narrow phone the buttons move to a
+   second line under the title, so the title keeps its width and stays readable and easy to tap. */
+.item .row-acts { display: flex; gap: 6px; flex-shrink: 0; }
+@media (max-width: 420px) { .item.has-acts { flex-wrap: wrap; } .item.has-acts > .grow { flex: 1 1 0; min-width: 0; } .item.has-acts .row-acts { flex-basis: 100%; padding-inline-start: 44px; } }
