@@ -50,6 +50,13 @@ export class AiBudget {
 }
 const budgetCall = (stub, op, args) => stub.fetch('https://budget/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) }).then(r => { if (!r.ok) throw new Error('budget ' + r.status); return r.json(); });
 
+// The model's reply as an object: the whole text, or the first {...} in it (models sometimes add words around it).
+export function readJson(txt) {
+  const t = String(txt || '').trim(); try { const o = JSON.parse(t); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch { /* look inside */ }
+  const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null;
+  try { const o = JSON.parse(t.slice(a, b + 1)); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+}
+
 // ---- who is asking ----
 const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
 const utf8 = u8 => new TextDecoder().decode(u8);
@@ -121,12 +128,15 @@ async function handleInner(req, env, { now = Date.now, fetchImpl = fetch } = {})
   const r = await budgetCall(budget, 'reserve', { day, minute: iso.slice(0, 16), worst, maxN, maxC, perMin });
   if (!r.ok) return json({ error: r.reason === 'minute' ? 'Too many questions this minute.' : 'Daily AI limit reached.' }, 429);
   const t0 = now(); let out;
-  try { out = await env.AI.run(MODEL, { messages, max_tokens: OUT_MAX, temperature: 0.2, response_format: { type: 'json_object' } }); }
-  catch (e) { await budgetCall(budget, 'settle', { day, delta: 0, ms: now() - t0 }); const msg = String(e?.message || e), lim = /limit|quota|429|neuron/i.test(msg); return json({ error: lim ? 'Daily AI limit reached.' : 'AI service error.' }, lim ? 429 : 502); }
+  // No response_format: JSON mode takes a json_schema and only some models support it. The prompt asks for JSON,
+  // and the reply is read from the first {...} in the text. The app checks every field again either way.
+  try { out = await env.AI.run(MODEL, { messages, max_tokens: OUT_MAX, temperature: 0.2 }); }
+  catch (e) { const took = now() - t0; await budgetCall(budget, 'settle', { day, delta: took < 1000 ? -worst : 0, ms: took }); // a call refused at once used nothing; a slow failure keeps its reservation, to stay on the safe side
+    const msg = String(e?.message || e), lim = /limit|quota|429|neuron/i.test(msg); return json({ error: lim ? 'Daily AI limit reached.' : 'AI service error.', detail: msg.slice(0, 200) }, lim ? 429 : 502); }
   const ms = now() - t0, real = out?.usage?.prompt_tokens != null ? estimateNeurons(out.usage.prompt_tokens, out.usage.completion_tokens || 0) : worst;
   await budgetCall(budget, 'settle', { day, delta: real - worst, ms });
   const txt = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? '');
-  let reply; try { reply = JSON.parse(txt); } catch { return json({ error: 'The model did not return JSON.' }, 502); }
+  const reply = readJson(txt); if (!reply) return json({ error: 'The model did not return JSON.', detail: txt.slice(0, 200) }, 502);
   return json(reply, 200, { 'x-l27-neurons': String(real), 'x-l27-ms': String(ms) });
 }
 export default { fetch: (req, env) => handle(req, env) };
