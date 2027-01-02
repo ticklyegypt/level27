@@ -1,0 +1,36 @@
+Reminder service update: pre-deployment checks, Jan 2 2027 (Cairo). New: push/index.ts (branch claude/v2-release). Live today: push-v2/live-before.ts.
+
+ok 1 - 1. V2 switches and chosen times: each reminder follows its own switch and time
+ok 2 - 2. Cairo time: winter, summer, and both daylight-saving change nights of 2027
+ok 3 - 3 and 7. Task and payment reminders; done and let-go tasks, and settled payments, never remind
+ok 4 - 4. No duplicates during the switch: old code until 18:02, new code after, sharing the sent log
+ok 5 - 5. V1 settings: a whole week gives exactly the same reminders, keys and times as the live code
+ok 6 - 6. Existing device subscriptions stay valid: same sending keys and the same subscription handling
+ok 7 - 8. Today's reminders sends nothing and saves nothing
+# pass 7
+# fail 0
+
+Earlier reminder checks on the same code:
+ok 1 - V1 settings (true/false) work as before
+ok 2 - a V2 reminder turned off stays off (the old rule sent it anyway)
+ok 3 - the V2 chosen time is used
+ok 4 - no check-in reminder once the day is checked
+ok 5 - task reminders: on the due day, or the chosen reminder day; never for done or let-go tasks
+ok 6 - a reminder is only sent inside its 15-minute window, so a late run still catches it but an old one does not repeat
+ok 7 - payments: reminded on the due day minus the days before, and not once marked paid
+ok 8 - payments stay off unless turned on (V1 never had them)
+ok 9 - Friday check-in follows its day and time
+ok 10 - each reminder has a stable key, so the sent log stops duplicates
+ok 11 - Cairo time: 22:30 UTC on Jan 20 is 00:30 on Jan 21
+ok 12 - today's preview lists each reminder once, at the time the 5-minute runs would send it
+# pass 12
+# fail 0
+ok 1 - turning on: permission, subscribe with the service key, save this device, send a test
+ok 2 - the old app’s copy on this device is removed, so each reminder arrives once
+ok 3 - refused permission: nothing is subscribed or saved
+ok 4 - service down: nothing is saved
+ok 5 - turning off removes only this device
+ok 6 - status: blocked when the browser blocks it
+ok 7 - today's reminders asks the service with your sign-in and sends nothing else
+# pass 7
+# fail 0
