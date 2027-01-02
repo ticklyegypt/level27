@@ -10,6 +10,7 @@
 // - If a step fails, the steps before it in that run are undone, so a run is all or nothing.
 // - Pause stops all runs. Emergency stop also switches every automation off and cancels waiting approvals.
 // - Missed slots are not made up: a daily run missed yesterday is skipped; a weekly or monthly one runs once, late.
+import * as W from '../calc/wallets.js';
 import { addDays, dow, monthKey, DOW } from '../core/time.js';
 import { answer } from '../intel/engine.js';
 import { monthMoney, moneyLeft, dailyAllowance } from '../calc/money.js';
@@ -22,6 +23,7 @@ export const TRIGGERS = {
   overdue: { label: 'When a task is past its day', params: ['time'] },
   no_checkin: { label: 'When the evening check-in is not done', params: ['time'] },
   money_low: { label: 'When money left falls below an amount', params: ['amount'] },
+  wallet_diff: { label: 'When a wallet difference is waiting to be explained', params: ['time'] },
 };
 // risk: none = writes only inside the run; adds = adds a new record; changes = changes a record you already have.
 export const ACTIONS = {
@@ -30,6 +32,8 @@ export const ACTIONS = {
   draft_plan: { label: 'Draft a plan for the week', risk: 'none' },
   create_task: { label: 'Add a task', risk: 'adds', params: ['title', 'area', 'in_days'] },
   move_overdue: { label: 'Move past-due tasks to today', risk: 'changes' },
+  // Wallets: it only points you to what's waiting. It never records, moves or explains money for you.
+  reconcile_nudge: { label: 'List the wallet differences to explain', risk: 'none' },
 };
 export const AREAS = ['body', 'mind', 'career', 'money', 'faith', 'home'];
 export const TEMPLATES = [
@@ -38,6 +42,8 @@ export const TEMPLATES = [
   { name: 'Weekly review task', trigger: { type: 'weekly', weekday: 5, time: '18:00' }, actions: [{ type: 'create_task', title: 'Weekly review', area: 'mind', in_days: 0 }] },
   { name: 'Past-due sweep', trigger: { type: 'overdue', time: '09:00' }, actions: [{ type: 'move_overdue' }] },
   { name: 'Check-in nudge', trigger: { type: 'no_checkin', time: '21:30' }, actions: [{ type: 'remind', text: 'Your evening check-in is still open.' }] },
+  { name: 'Count your wallets tonight', trigger: { type: 'daily', time: '21:00' }, actions: [{ type: 'remind', text: 'Count your wallets: InstaPay, the cash with you and the cash at home.' }] },
+  { name: 'Unexplained money', trigger: { type: 'wallet_diff', time: '20:00' }, actions: [{ type: 'reconcile_nudge' }] },
   { name: 'Money running low', trigger: { type: 'money_low', amount: 1000 }, actions: [{ type: 'remind', text: 'Money left this month is below your limit.' }] },
 ];
 const MAX_AUTOMATIONS = 30, MAX_ACTIONS = 5, APPROVAL_DAYS = 7;
@@ -89,6 +95,7 @@ export function slotFor(auto, S, T, mins) {
   if (t.type === 'monthly') { const mk = monthKey(T), here = `${mk}-${String(t.monthday).padStart(2, '0')}`; return here < T || (here === T && mins >= at) ? 'm' + here : null; }
   if (t.type === 'overdue') return mins >= at && Object.values(S.tasks || {}).some(x => isOpen(x) && x.date && x.date < T) ? 'o' + T : null;
   if (t.type === 'no_checkin') return mins >= at && !S.days?.[T]?.checked ? 'c' + T : null;
+  if (t.type === 'wallet_diff') return mins >= at && W.walletsOn(S) && W.reconciliation(S).pendingTotal > 0 ? 'r' + T : null;
   if (t.type === 'money_low') { const mm = monthMoney(S, monthKey(T)); if (!mm.total) return null; return moneyLeft(mm).value < +t.amount ? 'l' + monthKey(T) : null; }
   return null;
 }
@@ -99,6 +106,10 @@ function prepare(S, a, T) {
   if (a.type === 'remind') return { type: a.type, summary: String(a.text).slice(0, 200), ops: [] };
   if (a.type === 'draft_plan') { const r = answer(S, { query: 'Plan my next week' }, T); return { type: a.type, summary: r.response.answer, drafts: r.response.draft_actions, ops: [] }; }
   if (a.type === 'create_task') { const date = addDays(T, +a.in_days || 0); return { type: a.type, summary: `Add "${a.title}" for ${date}.`, ops: [{ op: 'add_task', title: String(a.title).trim().slice(0, 140), area: AREAS.includes(a.area) ? a.area : 'mind', date }] }; }
+  if (a.type === 'reconcile_nudge') {
+    const r = W.reconciliation(S), all = [...r.missing, ...r.extra].sort((x, y) => x.at - y.at);
+    return { type: a.type, summary: all.length ? `${all.length === 1 ? 'One difference is' : all.length + ' differences are'} waiting: ${all.slice(0, 5).map(d => `${d.name} ${d.diff < 0 ? Math.abs(d.diff) + ' EGP missing' : d.diff + ' EGP extra'} (${d.date})`).join(', ')}. Explain ${all.length === 1 ? 'it' : 'them'} in Money, under Reconciliation, whenever you remember.` : 'No wallet difference is waiting.', ops: [] };
+  }
   if (a.type === 'move_overdue') {
     const late = Object.entries(S.tasks || {}).filter(([, x]) => isOpen(x) && x.date && x.date < T).slice(0, 20);
     return { type: a.type, summary: late.length ? `Move ${late.length} past-due task${late.length === 1 ? '' : 's'} to today: ${late.map(([, x]) => x.title).join(', ')}.` : 'No task is past its day now.', ops: late.map(([id, x]) => ({ op: 'move_task', id, from: x.date, to: T })) };
