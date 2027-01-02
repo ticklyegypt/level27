@@ -4,6 +4,8 @@
 //   POST {"action":"tick"}       -> sends the reminders that are due now (run every 5 minutes by pg_cron)
 //   POST {"action":"test"} + the signed-in user's token -> sends a test to that user's devices
 //   POST {"action":"preview"} + the signed-in user's token -> today's reminders for that user, with times. Sends nothing, saves nothing.
+//   POST {"action":"seen", endpoint, rid} -> from a device's service worker after it showed a notification. Saves only the
+//        time, on that device's own row, and only when the one-time id matches the last one sent to it.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 // ---- core start (plain JavaScript, tested outside Supabase) ----
@@ -134,13 +136,18 @@ async function keys() {
 async function mark(s: any, cols: any) {
   try { const r = await db.from('l27_push_subs').update(cols).eq('user_id', s.user_id).eq('endpoint', s.endpoint); if (r.error) console.log('status not saved', r.error.message); } catch (e) { console.log('status not saved', String(e)); }
 }
+// Where a device's service worker says "shown". Only this function's own address, from the project's settings.
+const ACK = (Deno.env.get('SUPABASE_URL') || '') + '/functions/v1/l27-push';
+const newRid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 async function deliver(subs: any[], payload: unknown) {
   const k = await keys(); let sent = 0;
   for (const s of subs) {
     try {
-      const status = await sendPush(s, payload, k, SUBJECT);
+      // A new one-time id for each device and send, so a "shown" answer can only be for this notification.
+      const rid = newRid();
+      const status = await sendPush(s, { ...(payload as any), rid, ack: ACK }, k, SUBJECT);
       if (status === 404 || status === 410) await db.from('l27_push_subs').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint);
-      else if (status < 300) { sent++; await mark(s, { last_ok_at: new Date().toISOString() }); }
+      else if (status < 300) { sent++; await mark(s, { last_ok_at: new Date().toISOString(), last_rid: rid }); }
       else { console.log('push refused', status, new URL(s.endpoint).host); await mark(s, { last_fail_at: new Date().toISOString(), last_fail: String(status) }); }
     } catch (e) { console.log('push failed', String(e)); await mark(s, { last_fail_at: new Date().toISOString(), last_fail: 'error' }); }
   }
@@ -204,6 +211,15 @@ async function test(req: Request) {
   return json({ ok: true, devices: subs.data.length, sent });
 }
 
+// No sign-in: a service worker has none. The one-time id is the proof, and a wrong one changes nothing.
+// The answer is the same either way, so it tells a caller nothing about which devices exist.
+async function seen(body: any) {
+  const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '', rid = typeof body.rid === 'string' ? body.rid : '';
+  if (!/^[0-9a-f]{32}$/.test(rid) || !/^https:\/\//.test(endpoint) || endpoint.length > 1000) return { ok: true };
+  const r = await db.from('l27_push_subs').update({ last_seen_at: new Date().toISOString() }).eq('endpoint', endpoint).eq('last_rid', rid);
+  if (r.error) console.log('seen not saved', r.error.message);
+  return { ok: true };
+}
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
@@ -218,6 +234,7 @@ Deno.serve(async (req) => {
     }
     if (body.action === 'test') return await test(req);
     if (body.action === 'preview') return await preview(req);
+    if (body.action === 'seen') return json(await seen(body));
     return json({ ok: true, name: 'l27-push' });
   } catch (e) {
     console.log('error', String((e as any)?.message || e));
