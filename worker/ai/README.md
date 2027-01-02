@@ -1,6 +1,6 @@
 # Level 27 AI Worker (V3, not deployed)
 
-Rewords the Ask screen's built-in answer with Cloudflare Workers AI (Llama 3.2 3B). The app checks every reply
+Rewords the Ask screen's built-in answer with Cloudflare Workers AI (IBM Granite 4.0 H Micro; Llama 3.2 3B was retired by Cloudflare on 2026-11-20). The app checks every reply
 (numbers, cited records, no actions, no health advice) and shows its own answer whenever anything is off, so the
 built-in rules stay available at all times.
 
