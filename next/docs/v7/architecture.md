@@ -43,3 +43,10 @@ The last three rows need you, and none of them can start before V2 reaches the l
 
 ## V8 Unified Personal Ecosystem
 Not started. It depends on V2 being live and on the V4 connections (calendar, imports, backups, phone) being verified on your real devices. Until then there is nothing safe to build for it.
+
+## V5, V6 and V7 together (`test/app/together.test.mjs`, 5 of 5, Jan 2)
+- A V6 what-if becomes a V5 automation only through the V5 builder's own checks; a reminder run changes no record.
+- V7 changes reminder settings only; V5 automations and runs are untouched; V7 undo puts every value back.
+- Emergency stop covers automations made from what-ifs, and no V7 change turns them back on.
+- A task V7 sends back to the Inbox is not pulled to today by the V5 past-due sweep; moving tasks always waits for your OK.
+- Two devices offline make one run; what-ifs read the same records afterwards.
