@@ -103,7 +103,7 @@ export function restsOnImported(S, bundle) {
  */
 export function createAssistant({ getState, today, provider = localRules, settings = {}, store = memoryStore() }) {
   const cache = new Map();
-  const limit = () => settings.dailyLimit ?? 20, timeoutMs = () => settings.timeoutMs ?? 8000;
+  const limit = () => settings.dailyLimit ?? 20, timeoutMs = () => Math.max(settings.timeoutMs ?? 8000, provider.timeoutMs || 0); // a provider may need longer (a local model loading)
   const countKey = () => 'l27v3-ai-count:' + today();
   async function ask(request, { signal } = {}) {
     if (signal?.aborted) return cancelled();
@@ -124,12 +124,13 @@ export function createAssistant({ getState, today, provider = localRules, settin
     const ctl = new AbortController(), onAbort = () => ctl.abort(); signal?.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => ctl.abort('timeout'), timeoutMs());
     try {
-      const raw = await provider.complete({ system: SYSTEM, question: local.request.query, local: local.response, bundle: local.bundle, signal: ctl.signal });
+      const raw = await provider.complete({ system: SYSTEM, question: local.request.query, local: local.response, bundle: local.bundle, signal: ctl.signal, intent: local.intent, imported: restsOnImported(S, local.bundle), purpose: request.purpose === 'automation' ? 'automation' : 'ask' }); // intent and purpose let the V8 router re-check privacy
       const v = validate(raw, local.response, local.bundle, local.request.query);
-      return v.ok ? done(v.response, 'ok', provider.id) : done(note('The AI reply failed the checks, so this is the built-in answer.'), 'fallback', 'local', v.problems);
+      return v.ok ? done(v.response, 'ok', provider.answeredBy?.() || provider.id) : done(note('The AI reply failed the checks, so this is the built-in answer.'), 'fallback', 'local', v.problems);
     } catch (e) {
       if (signal?.aborted) return cancelled();
       if (ctl.signal.aborted) return done(note('The AI service was too slow, so this is the built-in answer.'), 'slow', 'local');
+      if (e.code === 'local_only') return done(local.response, 'ok', 'local');
       if (e.code === 'auth') return done(note('The AI service needs your AI key, so this is the built-in answer.'), 'unavailable', 'local');
       if (e.code === 'quota') return done(note('The AI service limit is reached, so this is the built-in answer.'), 'limit', 'local');
       return done(note('The AI service could not be reached, so this is the built-in answer.'), 'unavailable', 'local');

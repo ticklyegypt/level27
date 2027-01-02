@@ -16,7 +16,7 @@ No code for V8 touches your account until V2 is live and each gate below is met.
 |---|---|---|
 | Records and sync | V2 | Unchanged: `l27_docs`, conflicts kept for review, offline outbox, server backups |
 | Reminders and devices | V2 release | `l27-push` with V2 settings, device linking (`l27-link` + `v2-link` tables), sign out others |
-| Answers | V3 | Built-in engine; Workers AI through your sign-in token (Worker checks signature, expiry and your user id) |
+| Answers | V3 | Built-in engine; Workers AI through your sign-in token (Worker checks signature, expiry and your user id); interchangeable providers (Workers AI default, local Ollama later) per `next/docs/v8-intelligence-providers.md` |
 | Connections | V4 | Calendar read-only (`l27-calendar`), locked Drive backups (`drive.file`), statement import, Health Connect companion |
 | Automations | V5 | Approval queue, undo, pause and emergency stop; moving tasks always asks |
 | What-ifs | V6 | Read-only simulations; a what-if can only hand a draft to the V5 builder |
