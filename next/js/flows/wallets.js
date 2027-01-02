@@ -13,9 +13,10 @@ const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60)
 const nowParts = () => { const c = cairoNow(); return { date: c.date, time: hm(c.mins) }; };
 const num = v => { const n = +String(v ?? '').replace(/[, ]/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); return String(v ?? '').trim() === '' ? NaN : Number.isFinite(n) ? n : NaN; };
 const amt = (name, label, val = '', ph = '') => `<label class="field"><span>${esc(label)}</span><div class="input-unit"><input class="input big-num" name="${name}" inputmode="decimal" autocomplete="off" value="${esc(val)}" placeholder="${esc(ph)}"><span>EGP</span></div></label>`;
-const LAST = 'l27-last-wallet';
-const lastWallet = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
-const rememberWallet = w => { try { localStorage.setItem(LAST, w); } catch {} };
+// The wallet you used last, for this visit only (kept in memory, so nothing else is stored on the device).
+let LAST = null;
+const lastWallet = () => LAST;
+const rememberWallet = w => { LAST = w; };
 const pickWallet = (name, S, cur, label = 'Wallet') => { const ws = W.activeWallets(S), sel = ws.some(w => w.id === cur) ? cur : ws[0]?.id;
   return `<fieldset><legend class="sm"><b>${esc(label)}</b></legend><div class="row" style="gap:6px">${ws.map(w => `<label class="chip pick"><input type="radio" name="${name}" value="${esc(w.id)}" ${w.id === sel ? 'checked' : ''}> ${esc(w.name)}</label>`).join('')}</div></fieldset>`; };
 const whenFields = (p = nowParts()) => `<details class="when"><summary class="sm">When: <b data-when>now</b></summary><div class="grid2" style="margin-top:8px"><label class="field"><span>Day</span><input class="input" type="date" name="d" value="${p.date}" max="${today()}"></label><label class="field"><span>Time</span><input class="input" type="time" name="tm" value="${p.time}"></label></div></details>`;
