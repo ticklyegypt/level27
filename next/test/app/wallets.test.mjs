@@ -232,8 +232,11 @@ test('16. Savings goals hold money inside your wallets, and never count as spend
   S.goals.g1 = { name: 'Laptop', target: 20000, opening: 0, moves: [] };
   addMove(S.goals.g1, { id: id('g'), date: '2027-01-03', t: at('2027-01-03T12:00'), a: 1000 });
   is(G, 'wallets unchanged', 3250, total(S));
-  is(G, 'reserved for the goal', 1000, savingsTotal(S.goals));
-  is(G, 'spendable = wallets minus reserved', 2250, total(S) - savingsTotal(S.goals));
+  is(G, 'a goal kept elsewhere sets nothing aside in your wallets', 0, W.reserved(S));
+  S.goals.g1.w = 'cash-home';
+  is(G, 'kept at home: set aside', 1000, W.reserved(S));
+  is(G, 'spendable = wallets minus what is kept for goals', 2250, total(S) - W.reserved(S));
+  is(G, 'a goal kept in a wallet that doesn\u2019t exist sets nothing aside', 0, (S.goals.g1.w = 'gone', W.reserved(S)));
   is(G, 'not spending', 0, spent(S));
   is(G, 'still a transfer in this month\u2019s money, as before', 1000, monthMoney(S, '2027-01').saved);
 });

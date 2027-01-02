@@ -1,4 +1,4 @@
-Wallets and reconciliation tests, 106 checks, 106 as expected. Made-up records, Cairo time.
+Wallets and reconciliation tests, 108 checks, 108 as expected. Made-up records, Cairo time.
 
 
 1. Your example, with made-up amounts
@@ -111,8 +111,10 @@ Wallets and reconciliation tests, 106 checks, 106 as expected. Made-up records, 
 
 16. Savings transfers
   ok   wallets unchanged                                               expected 3250  actual 3250
-  ok   reserved for the goal                                           expected 1000  actual 1000
-  ok   spendable = wallets minus reserved                              expected 2250  actual 2250
+  ok   a goal kept elsewhere sets nothing aside in your wallets        expected 0  actual 0
+  ok   kept at home: set aside                                         expected 1000  actual 1000
+  ok   spendable = wallets minus what is kept for goals                expected 2250  actual 2250
+  ok   a goal kept in a wallet that doesn’t exist sets nothing aside   expected 0  actual 0
   ok   not spending                                                    expected 0  actual 0
   ok   still a transfer in this month’s money, as before               expected 1000  actual 1000
 

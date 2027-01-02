@@ -96,6 +96,12 @@ export function walletsSummary(S, L = ledger(S)) {
   };
 }
 
+/** Savings goals whose money you keep in one of these wallets. Only those are set aside from spendable money;
+ *  a goal kept somewhere else (or not said) is never taken out of your wallets. */
+export function reserved(S) {
+  const ids = new Set(wallets(S).map(w => w.id));
+  return E(Object.values(S.goals || {}).filter(g => g?.w && ids.has(g.w)).reduce((s, g) => s + P((+g.opening || 0) + (g.moves || []).reduce((a, m) => a + (+m.a || 0), 0)), 0));
+}
 /** The day's figures for Today and Money: income, spending and transfers on a Cairo day. Transfers never count as either. */
 export function dayFigures(S, date, L = ledger(S)) {
   const on = x => x.date === date;
