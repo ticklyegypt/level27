@@ -68,7 +68,7 @@ export function endpointProvider({ url, name = 'Your AI endpoint', fetchImpl = g
   return { id: 'endpoint', name, available: () => !!url && typeof fetchImpl === 'function',
     async complete({ question, local, bundle, signal }) {
       const res = await fetchImpl(url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...(headers() || {}) }, body: JSON.stringify({ system: SYSTEM, question, draft: local.answer, evidence: bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }) });
-      if (res.status === 401) throw Object.assign(new Error('The AI service needs your key or sign-in.'), { code: 'unavailable' });
+      if (res.status === 401) throw Object.assign(new Error('The AI service needs your key or sign-in.'), { code: 'auth' });
       if (res.status === 429) throw Object.assign(new Error('The AI service says the limit is reached.'), { code: 'quota' });
       if (!res.ok) throw Object.assign(new Error('The AI service answered ' + res.status + '.'), { code: 'unavailable' });
       return res.json();
@@ -110,6 +110,7 @@ export function createAssistant({ getState, today, provider = localRules, settin
     } catch (e) {
       if (signal?.aborted) return cancelled();
       if (ctl.signal.aborted) return done(note('The AI service was too slow, so this is the built-in answer.'), 'slow', 'local');
+      if (e.code === 'auth') return done(note('The AI service needs your AI key, so this is the built-in answer.'), 'unavailable', 'local');
       if (e.code === 'quota') return done(note('The AI service limit is reached, so this is the built-in answer.'), 'limit', 'local');
       return done(note('The AI service could not be reached, so this is the built-in answer.'), 'unavailable', 'local');
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }

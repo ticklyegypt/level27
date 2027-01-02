@@ -37,7 +37,8 @@ function saveConv() { if (prefs.retention !== 'session') store.set(KEY + ':conv'
 function savePrefs() { store.set(KEY + ':prefs', prefs); assistant.setProvider(prefs.localOnly ? localRules : (providers[prefs.provider] || localRules)); }
 
 const last = () => [...conv].reverse().find(m => m.role === 'assistant' && m.response);
-const stateNote = m => ({ cached: 'Same records as before, so this is the saved answer.', fallback: 'The AI reply failed the checks; this is the built-in answer.', limit: 'Today\u2019s AI limit is reached; this is the built-in answer.', unavailable: 'AI unavailable; this is the built-in answer.', slow: 'AI too slow; this is the built-in answer.' }[m?.state] || '');
+// The assistant already adds a warning for each fallback, so only the cached answer needs a note of its own.
+const stateNote = m => (m?.state === 'cached' ? 'Same records as before, so this is the saved answer.' : '');
 
 function evidenceList(m) {
   if (!m?.bundle?.length) return empty('info', 'No records behind this answer', m?.response?.warnings?.includes('evidence missing') ? 'There were no records for that period.' : 'This answer needed no records, or the data it needs is turned off.');
@@ -80,7 +81,7 @@ export function render(S) {
   const left = card('Conversation', `<div class="col" style="gap:12px" aria-live="polite">${convHtml}</div>${ask}`, { icon: 'spark' });
   const right = card('Evidence', lastMsg ? evidenceList(lastMsg) : empty('list', 'Nothing yet', 'The records behind each answer show here.'), { icon: 'list', id: 'iq-evidence' });
   return pageHead('Ask Level 27', 'Preview of V3 \u00b7 sample data only', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>')
-    + banner('info', 'Preview', 'This runs on the sample data in this browser. It is not connected to your account, and nothing leaves this device.')
+    + banner('info', 'Preview', prefs.localOnly ? 'This runs on the sample data in this browser. It is not connected to your account, and nothing leaves this device.' : 'This runs on the sample data in this browser and is not connected to your account. With the AI service on, each question and its sample records go to your Cloudflare Worker.')
     + `<div class="grid">${left}${wide ? right : ''}${insightsCard(S, T)}${settingsCard()}</div>`;
 }
 
