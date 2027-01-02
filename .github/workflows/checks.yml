@@ -27,7 +27,7 @@ jobs:
         with: { node-version: '22' }
       - name: Test tools (not shipped with the app)
         working-directory: next
-        run: npm install --no-save --no-package-lock jsdom fake-indexeddb pg pdfjs-dist
+        run: npm install --no-save --no-package-lock jsdom fake-indexeddb pg pdfjs-dist@4.10.38
       - name: App checks (none may be skipped)
         working-directory: next
         shell: bash
