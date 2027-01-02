@@ -37,3 +37,13 @@ sheet still said "On", because it only looked at the browser's copy. No reminder
 - "Accepted by the push service" means Google (or another browser's service) took it; it is not a receipt from the
   phone. A receipt would need the phone to report back, which is a separate change.
 - Pending, not passed: a real automatic repair on the phone.
+
+## Shown on this device (branch claude/push-receipt, needs your yes)
+- Each send carries a new one-time id for that device. After the phone shows the notification, its service worker
+  sends back only that id and its own subscription address, to the reminder service's own address (checked in sw.js).
+- The reminder service saves only the time (`last_seen_at`), on that device's row, and only when the id matches the
+  last one sent to it. A wrong or old id changes nothing, and the answer is the same either way.
+- Reminders then shows both: "accepted by the push service" and "shown on this device (the device reported it)".
+  "Shown" means the browser on the device displayed it; it can't tell whether you looked at it.
+- Database: two empty columns (`last_rid`, `last_seen_at`), files `next/db/push-receipt/`, tested on a stand-in
+  (rows and rules unchanged, undo exact). Function: `push-receipt/index.ts`; undo `push-receipt/rollback-live-v4.ts`.

@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const load = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-const NEW = load('../../../push/index.ts'), LIVE = load('../fixtures/push-live-v3.ts');
+// That change is live (test/fixtures/push-live-v4.ts, Jan 2 7:35 PM); the receipt change is checked in push-receipt.test.mjs.
+const NEW = load('../fixtures/push-live-v4.ts'), LIVE = load('../fixtures/push-live-v3.ts');
 const fn = (src, name) => { const i = src.indexOf(`async function ${name}(`); let d = 0, j = src.indexOf('{', i); for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(i, j + 1); };
 const strip = s => s.replace(/(\w)\s*:\s*(any\[\]|any\b|unknown\b|string\b)/g, '$1').replace(/new Map<[^>]+>/g, 'new Map');
 const coreOf = src => src.slice(src.indexOf('// ---- core start'), src.indexOf('// ---- core end'));
