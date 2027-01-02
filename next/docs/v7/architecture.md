@@ -29,7 +29,7 @@ A version moves toward your real account only when every line is true and you ap
 | Gate | V5 Agent | V6 What if | V7 Fit it to me |
 |---|---|---|---|
 | Rule checks pass | 17 of 17 | 14 of 14 | 5 of 5 |
-| Real-browser interactions and layout at 5 widths | 82 of 82, 31 screens | 85 of 85, 32 screens | not run yet |
+| Real-browser interactions and layout at 5 widths | 82 of 82, 31 screens | 85 of 85, 32 screens | 86 of 86, 33 screens |
 | Nothing changes without a confirmation | yes | reads only | yes |
 | Every change can be undone | yes | nothing to undo | yes |
 | Your own changes are never overwritten | yes | n/a | yes |

@@ -33,9 +33,9 @@ const RULES = {
   longWaits(S, T) {
     const ts = Object.values(S.tasks || {}).filter(t => !t.main && waited(t, T) >= 14).sort((a, b) => waited(b, T) - waited(a, T)).slice(0, 5);
     if (!ts.length) return null;
-    return { rule: 'longWaits', title: `Send ${ts.length === 1 ? 'a task' : `${ts.length} tasks`} that keep moving back to the Inbox`,
+    return { rule: 'longWaits', title: ts.length === 1 ? 'Send a task that keeps moving back to the Inbox' : `Send ${ts.length} tasks that keep moving back to the Inbox`,
       saw: ts.map(t => `"${t.title}" has moved for ${waited(t, T)} days.`).join(' '),
-      change: 'They go to the Inbox with no day, to plan again when it suits you. Nothing is deleted.',
+      change: `${ts.length === 1 ? 'It goes' : 'They go'} to the Inbox with no day, to plan again when it suits you. Nothing is deleted.`,
       ops: ts.map(t => ({ kind: 'taskDay', id: t.id, from: t.date, to: null })) };
   },
   // A savings goal with a date, and its reminder is off.
