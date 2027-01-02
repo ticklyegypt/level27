@@ -54,3 +54,15 @@ test('a savings goal: what each month needs by its date, and when a set amount g
   const g = S0().goals.g1, r = V.goalWhatIf(g, T, 2500); assert.equal(r.left, 25000); assert.equal(r.need, Math.ceil(25000 / 9)); assert.equal(r.reach, '2028-01');
   assert.equal(V.goalWhatIf({ target: 100, opening: 100 }, T).done, true);
 });
+test('countdown what-if: extra days move the end date and add their long days; none changes nothing', () => {
+  const S = S0(); S.settings.longDays = [6, 0, 1]; S.settings.countdown = { label: 'Service', date: '2027-06-01', from: '2026-04-27', started: true };
+  const none = V.countdownWhatIf(S, T, 0); assert.equal(none.to, '2027-06-01'); assert.equal(none.left, none.leftBefore);
+  const plus = V.countdownWhatIf(S, T, 14); assert.equal(plus.to, '2027-06-15'); assert.equal(plus.left - plus.leftBefore, 14); assert.equal(plus.longDaysLeft - plus.longDaysBefore, 6);
+  assert.equal(V.countdownWhatIf({ settings: {} }, T, 5), null);
+});
+test('learning what-if: dates only for items with hours typed, one after another', () => {
+  const items = [{ id: 'a', name: 'Power BI', progress: 0.6 }, { id: 'b', name: 'SQL', progress: 0.2 }, { id: 'c', name: 'Done one', status: 'done' }, { id: 'd', name: 'No hours' }];
+  const r = V.learningWhatIf(items, T, 5, { a: 10, b: 5 });
+  assert.equal(r.length, 3); assert.equal(r[0].date, '2027-03-29'); assert.equal(r[1].date, '2027-04-05'); assert.equal(r[2].date, null);
+  assert.ok(V.learningWhatIf(items, T, 0, { a: 10 }).every(x => x.date === null));
+});

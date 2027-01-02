@@ -11,6 +11,7 @@
 // - It is a projection, not advice, and it says so on every result.
 import { monthKey, nextMonth, daysInMonth, monthName } from '../core/time.js';
 import { forecast, monthMoney, debtsDue, savingsTotal, goalBalance } from '../calc/money.js';
+import { service } from '../calc/service.js';
 
 export const LEVERS = { spendPerDay: [-2000, 2000], extraIncome: [0, 200000], savePerMonth: [0, 200000], oneOff: [0, 1000000], months: [3, 12] };
 const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : 0));
@@ -77,3 +78,27 @@ export function goalWhatIf(g, T, perMonth) {
   return { left, need, reach, done: false };
 }
 
+
+// ---- time: the countdown with extra time added or taken away ----
+// Uses the same service count as Today. Extra days move the end date; long days keep their weekdays.
+export function countdownWhatIf(S, T, extraDays = 0) {
+  const cd = S.settings?.countdown; if (!cd?.date) return null;
+  const n = Math.round(Math.max(-60, Math.min(120, +extraDays || 0)));
+  const base = service(cd, S.settings.longDays || [], T), d = new Date(cd.date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+  const date = d.toISOString().slice(0, 10), next = service({ ...cd, date }, S.settings.longDays || [], T);
+  return { extraDays: n, from: cd.date, to: date, left: next.left, leftBefore: base.left, longDaysLeft: next.futureDays, longDaysBefore: base.futureDays, pc: next.pc, pcBefore: base.pc };
+}
+
+// ---- learning: finish dates from the hours you expect are left and the hours a week you can give ----
+// Nothing is guessed: with no hours typed for an item, it gets no date.
+export function learningWhatIf(items, T, hoursPerWeek, hoursLeft = {}) {
+  const hpw = Math.max(0, Math.min(80, +hoursPerWeek || 0)), open = (items || []).filter(x => x.status !== 'done' && (+x.progress || 0) < 1);
+  let t = 0; const out = [];
+  for (const x of open) {
+    const h = +hoursLeft[x.id];
+    if (!(h > 0) || !hpw) { out.push({ id: x.id, name: x.name, date: null }); continue; }
+    t += h; const days = Math.ceil(t / hpw * 7), d = new Date(T + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days);
+    out.push({ id: x.id, name: x.name, hours: h, date: d.toISOString().slice(0, 10), weeks: Math.round(t / hpw * 10) / 10 });
+  }
+  return out; // one after another, in the order they're listed
+}

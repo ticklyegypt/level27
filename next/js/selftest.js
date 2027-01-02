@@ -210,6 +210,13 @@ export async function runInteractionTests(frame, log) {
     f.elements.namedItem('spendPerDay').value = '-100'; f.dispatchEvent(new w.Event('change')); await wait(250);
     ok(endOf() !== e0, 'lever changed nothing'); ok(/not advice/.test($('main').textContent), 'no projection note'); ok(JSON.stringify(data()) === before, 'records changed');
     await click('[data-act=sim-reset]'); ok(endOf() === e0, 'reset did not go back'); });
+  await test('V6: moving the end date and setting study hours give dates, and nothing is saved', async () => { await go('#/sim');
+    const before = JSON.stringify(data()), c = $('#sim-cd'); ok(c, 'no end date card');
+    c.elements.namedItem('extraDays').value = '14'; c.dispatchEvent(new w.Event('change')); await wait(250);
+    ok(/\(now /.test($('#sim-time').textContent), 'moved date not shown');
+    const l = $('#sim-learn'); ok(l, 'no learning card'); l.elements.namedItem('hpw').value = '5'; const h = [...l.elements].find(x => x.name?.startsWith('h-')); h.value = '10'; l.dispatchEvent(new w.Event('change')); await wait(250);
+    ok(/Done around/.test($('#sim-learning').textContent), 'no finish date'); ok(JSON.stringify(data()) === before, 'records changed');
+    await click('[data-act=sim-reset]'); ok(!/\(now /.test($('#sim-time').textContent), 'reset kept the date'); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;

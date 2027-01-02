@@ -7,7 +7,8 @@ import { line } from '../ui/charts.js';
 import * as V from '../sim/engine.js';
 
 export const title = 'What if';
-let levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }, compareOn = false;
+let levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }, compareOn = false, extraDays = 0, hpw = 0, hoursLeft = {};
+const niceDay = d => { const [y, m, x] = d.split('-'); return `${+x} ${MON[+m - 1]} ${y}`; };
 const egp = n => `${Math.round(n).toLocaleString('en-US')} EGP`, short = mk => `${MON[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`;
 
 function form(T) {
@@ -39,11 +40,28 @@ function goals(S, T) {
   return card('Savings goals at this pace', gs.map(g => { const w = V.goalWhatIf(g, T, levers.savePerMonth);
     return `<div class="item col" style="align-items:stretch"><b>${esc(g.name)}</b><p class="sm" style="margin:2px 0 0">${w.done ? 'Already reached.' : `${egp(w.left)} to go.${w.need ? ` By its date it needs about ${egp(w.need)} a month.` : ''} ${levers.savePerMonth > 0 ? (w.reach ? `At ${egp(levers.savePerMonth)} a month it's reached in ${esc(short(w.reach))}.` : '') : 'Set a monthly amount to see when it\u2019s reached.'}`}</p></div>`; }).join(''), { icon: 'target' });
 }
+function time(S, T) {
+  const w = V.countdownWhatIf(S, T, extraDays); if (!w) return '';
+  const moved = w.extraDays !== 0;
+  return card('If your end date moves', `<form id="sim-cd" class="col" style="gap:10px"><label class="field"><span>Days added, or taken off with a minus</span><input class="input" type="number" name="extraDays" min="-60" max="120" step="1" value="${esc(w.extraDays)}"></label></form>
+    ${kv('End date', moved ? `${esc(niceDay(w.to))} <span class="mute">(now ${esc(niceDay(w.from))})</span>` : esc(niceDay(w.from)))}
+    ${kv('Days left', moved ? `${w.left} <span class="mute">(now ${w.leftBefore})</span>` : String(w.left))}
+    ${kv('Long days left', moved ? `${w.longDaysLeft} <span class="mute">(now ${w.longDaysBefore})</span>` : String(w.longDaysLeft))}
+    <p class="xs mute">Counted the same way as your countdown on Today. Your real date doesn't change.</p>`, { icon: 'flag', id: 'sim-time' });
+}
+function learn(S, T) {
+  const items = (S.learning || []).filter(x => x.status !== 'done' && (+x.progress || 0) < 1); if (!items.length) return '';
+  const r = V.learningWhatIf(items, T, hpw, hoursLeft), by = Object.fromEntries(r.map(x => [x.id, x]));
+  return card('Learning at this pace', `<form id="sim-learn" class="col" style="gap:10px"><label class="field"><span>Hours a week you can give</span><input class="input" type="number" name="hpw" min="0" max="80" step="0.5" value="${esc(hpw || '')}" placeholder="0"></label>
+    ${items.map(x => `<label class="field"><span>${esc(x.name)}: hours left</span><input class="input" type="number" name="h-${esc(x.id)}" min="0" max="500" step="1" value="${esc(hoursLeft[x.id] || '')}" placeholder="Your guess"></label>
+      <p class="sm" style="margin:-4px 0 0">${by[x.id]?.date ? `Done around ${esc(niceDay(by[x.id].date))}` : hpw ? 'Type the hours left to see a date.' : 'Set hours a week to see a date.'}</p>`).join('')}</form>
+    <p class="xs mute">One after another, in this order. Only the hours you type are used.</p>`, { icon: 'book', id: 'sim-learning' });
+}
 export function render(S) {
   const T = today();
   return pageHead('What if', 'Preview of V6 \u00b7 sample data only', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>')
     + banner('info', 'Preview', 'Try changes and see the months ahead. Nothing here is saved to your records, and it is a projection, not advice.')
-    + `<div class="grid">${card('Levers', form(T), { icon: 'gear' })}${result(S, T)}${goals(S, T)}</div>`;
+    + `<div class="grid">${card('Levers', form(T), { icon: 'gear' })}${result(S, T)}${goals(S, T)}${time(S, T)}${learn(S, T)}</div>`;
 }
 function rerender() { dispatchEvent(new Event('hashchange')); }
 export function bind(root) {
@@ -51,5 +69,8 @@ export function bind(root) {
   f.onchange = () => { const e = f.elements, n = k => +e.namedItem(k).value || 0, amt = n('oneAmount');
     levers = V.cleanLevers({ spendPerDay: n('spendPerDay'), extraIncome: n('extraIncome'), savePerMonth: n('savePerMonth'), months: n('months'), oneOff: amt > 0 ? { mk: e.namedItem('oneMk').value, amount: amt } : null });
     compareOn = e.namedItem('compare').checked; rerender(); };
+  const c = root.querySelector('#sim-cd'); if (c) c.onchange = () => { extraDays = Math.round(Math.max(-60, Math.min(120, +c.elements.namedItem('extraDays').value || 0))); rerender(); };
+  const l = root.querySelector('#sim-learn'); if (l) l.onchange = () => { hpw = Math.max(0, Math.min(80, +l.elements.namedItem('hpw').value || 0));
+    hoursLeft = {}; for (const el of l.elements) if (el.name?.startsWith('h-') && +el.value > 0) hoursLeft[el.name.slice(2)] = Math.min(500, +el.value); rerender(); };
 }
-export const actions = { 'sim-reset': () => { levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }; compareOn = false; rerender(); } };
+export const actions = { 'sim-reset': () => { levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }; compareOn = false; extraDays = 0; hpw = 0; hoursLeft = {}; rerender(); } };
