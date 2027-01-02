@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const load = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-const NEW = load('../../../push/index.ts'), OLD = load('../fixtures/push-live-before.ts');
+// That release is live (test/fixtures/push-live-v2.ts); later changes have their own checks (push-tasks-release, push-claim-release).
+const NEW = load('../fixtures/push-live-v2.ts'), OLD = load('../fixtures/push-live-before.ts');
 const coreOf = src => src.slice(src.indexOf('// ---- core start'), src.indexOf('// ---- core end'));
 const N = new Function(coreOf(NEW) + '; return { dueFor, cairoNow, scheduleFor };')();
 const O = new Function(coreOf(OLD) + '; return { dueFor, cairoNow };')();

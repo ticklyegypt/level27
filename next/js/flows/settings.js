@@ -42,18 +42,25 @@ const saveRem = f => update(st => { for (const [k, , t] of REM) st.settings.remi
 async function liveReminders() {
   const push = await import('../core/push.js'), acc = await import('../core/account.js'), sb = acc.client(), userId = acc.currentAccount()?.id;
   const r = state().settings.reminders || {}, editable = !!window.L27_CONFIG?.pushV2;
-  const word = { unsupported: 'This browser can\u2019t show notifications.', blocked: 'Blocked in this browser\u2019s site settings.', off: 'Off on this device.', on: 'On for this device.' };
-  const st = await push.pushStatus(), devices = await push.listDevices({ sb });
+  const word = { unsupported: 'This browser can\u2019t show notifications.', blocked: 'Blocked in this browser\u2019s site settings.', off: 'Off on this device.', on: 'On for this device.', broken: 'Not working on this device: the reminder service no longer has it. Turn it on again to reconnect.' };
+  const devices = await push.listDevices({ sb }), mine = await push.thisEndpoint().catch(() => null); let st = await push.pushStatus();
+  // On in the browser is not enough: the reminder service must still have this device.
+  if (st === 'on' && mine && !devices.some(d => d.endpoint === mine) && (await push.serverHas(sb, mine)) === false) st = 'broken';
+  const when = t => new Date(t).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  const me = devices.find(d => d.endpoint === mine), last = push.lastCheck();
+  const health = [me?.last_ok_at ? `Last notification delivered here: ${when(me.last_ok_at)}.` : me && 'last_ok_at' in me ? 'No notification delivered here yet since delivery times started being kept.' : '',
+    me?.last_fail_at && (!me.last_ok_at || me.last_fail_at > me.last_ok_at) ? `The last try failed (${me.last_fail === 'error' ? 'no answer' : 'code ' + me.last_fail}) at ${when(me.last_fail_at)}.` : '',
+    last?.repaired ? `Reconnected automatically at ${when(last.at)}.` : last?.state === 'broken' ? `Reconnecting failed at ${when(last.at)}: ${last.why}` : ''].filter(Boolean);
   const list = editable ? remForm(r) : REM.map(([k, l]) => `<div class="kv"><span>${esc(l)}</span><b>${(typeof r[k] === 'boolean' ? r[k] : r[k]?.on) !== false ? 'On' : 'Off'}</b></div>`).join('') + '<p class="note">Times and on or off become editable here once the updated reminder service is in place.</p>';
-  openSheet({ title: 'Reminders', wide: true, body: `<section class="card flat"><b>Notifications on this device</b><p class="sm" id="pn-st">${esc(word[st])}</p><div class="row">${st === 'on' ? '<button class="btn" id="pn-test">Send a test</button>' + (editable ? '<button class="btn" id="pn-today">Today\u2019s reminders</button>' : '') + '<button class="btn ghost" id="pn-off">Turn off here</button>' : st === 'off' ? '<button class="btn pri" id="pn-on">Turn on here</button>' : ''}</div><p class="xs mute">${devices.length ? `${devices.length} device${devices.length === 1 ? '' : 's'} get reminders: ${devices.map(d => esc(d.device || 'device')).join(', ')}.` : 'No device gets reminders yet.'}</p></section>${list}`,
+  openSheet({ title: 'Reminders', wide: true, body: `<section class="card flat"><b>Notifications on this device</b><p class="sm" id="pn-st">${esc(word[st])}</p>${health.map(h => `<p class="xs mute">${esc(h)}</p>`).join('')}<div class="row">${st === 'on' ? '<button class="btn" id="pn-test">Send a test</button>' + (editable ? '<button class="btn" id="pn-today">Today\u2019s reminders</button>' : '') + '<button class="btn ghost" id="pn-off">Turn off here</button>' : st === 'off' || st === 'broken' ? '<button class="btn pri" id="pn-on">Turn on here</button>' : ''}</div><p class="xs mute">${devices.length ? `${devices.length} device${devices.length === 1 ? '' : 's'} get reminders: ${devices.map(d => esc((d.device || 'device') + (d.endpoint === mine ? ' (this one)' : '') + (d.last_ok_at ? `, last delivered ${when(d.last_ok_at)}` : ''))).join('; ')}.` : 'No device gets reminders yet.'}</p></section>${list}`,
     foot: editable ? '<button class="btn ghost" data-close>Cancel</button><button class="btn pri grow" form="rf">Save</button>' : '<button class="btn pri block" data-close>Done</button>',
     init: el => {
       const say = t => { el.querySelector('#pn-st').textContent = t; };
       const btn = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { say(e.message || 'Something went wrong.'); } b.disabled = false; }; };
-      btn('#pn-on', async () => { const o = await push.turnOn({ sb, userId }); if (!o.ok) return say(o.why); closeSheet(true); toast(o.test?.sent ? 'Notifications are on. A test is on its way.' : 'Notifications are on.'); });
+      btn('#pn-on', async () => { const o = await push.turnOn({ sb, userId }); if (!o.ok) return say(o.why); closeSheet(true); dispatchEvent(new Event('l27-push-changed')); toast(o.test?.sent ? 'Notifications are on. A test is on its way.' : 'Notifications are on.'); });
       btn('#pn-test', async () => { const o = await push.sendTest({ sb }); say(o.error || `Test sent to ${o.sent} of ${o.devices} device${o.devices === 1 ? '' : 's'}.`); });
       btn('#pn-today', async () => { const o = await push.todayPreview({ sb }); if (o.error) return say(o.error); say(o.reminders.length ? `Today: ${o.reminders.map(x => `${x.at}, ${x.body}`).join(' · ')}` : 'No reminders are due today.'); });
-      btn('#pn-off', async () => { const o = await push.turnOff({ sb, userId }); if (!o.ok) return say(o.why); closeSheet(true); toast('Notifications are off on this device.'); });
+      btn('#pn-off', async () => { const o = await push.turnOff({ sb, userId }); if (!o.ok) return say(o.why); closeSheet(true); dispatchEvent(new Event('l27-push-changed')); toast('Notifications are off on this device.'); });
       const f = el.querySelector('#rf'); if (f) f.onsubmit = e => { e.preventDefault(); saveRem(e.target); closeSheet(true); toast('Reminders saved'); };
     } });
 }

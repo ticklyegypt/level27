@@ -31,6 +31,27 @@ function header(S) {
 function nav(r) {
   $('#nav').innerHTML = NAV.map(([k, l, ic]) => `<a href="#/${k}" ${r.name === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span></a>`).join('') + (accountMode() ? '' : `<hr class="extra"><a class="extra" href="#/system" ${r.name === 'system' ? 'aria-current="page"' : ''}>${icon('palette')}<span>Design system</span></a>`);
 }
+// This device's notifications (account only). The check runs on open, when the app comes back into view (at most
+// every 30 minutes) and when the browser renews the subscription. A dead subscription is repaired without asking.
+let pushNote = null, pushAt = 0;
+async function checkPush(force = false) {
+  if (!accountMode() || !ready() || (!force && Date.now() - pushAt < 30 * 60e3)) return;
+  pushAt = Date.now();
+  try {
+    const push = await import('./core/push.js'), acc = await import('./core/account.js'), userId = acc.currentAccount()?.id;
+    if (!userId) return;
+    const o = await push.checkAndRepair({ sb: acc.client(), userId }), was = pushNote?.state;
+    pushNote = ['broken', 'blocked', 'off'].includes(o.state) ? o : null;
+    if (o.repaired) toast('Notifications on this device were reconnected.');
+    if (pushNote?.state !== was || o.repaired) render();
+  } catch { /* the next check tries again */ }
+}
+function pushBanner() {
+  if (!pushNote) return '';
+  const two = b => `<span style="display:flex;gap:6px;flex-wrap:wrap">${b}<button class="btn ghost sm" data-act="push-skip">Not on this device</button></span>`;
+  if (pushNote.state === 'blocked') return banner('bell', 'Notifications are blocked on this device', 'No reminders can arrive here. To get them, allow notifications for this site in the browser\u2019s settings.', two(''), 'warn');
+  return banner('bell', 'Notifications are off on this device', pushNote.state === 'broken' ? `Reminders can\u2019t reach this device, and reconnecting didn\u2019t work${pushNote.why ? ` (${pushNote.why.replace(/\.$/, '')})` : ''}. Turn notifications on again to fix it.` : 'Reminders only arrive on devices where notifications are on.', two('<button class="btn pri sm" data-act="push-fix">Turn on</button>'), 'warn');
+}
 let lastRoute = '';
 export function render() {
   const r = route(), main = $('#main'), key = location.hash;
@@ -43,6 +64,7 @@ export function render() {
   if (sync.state === 'offline') top += banner('cloudOff', "You're offline", `Level 27 keeps working. ${sync.queued ? `${sync.queued} change${sync.queued === 1 ? '' : 's'} will be sent` : 'Changes will be sent'} when you're back online.`, '', 'warn');
   if (sync.state === 'error') top += banner('alert', 'Some changes are not in your account yet', `They're saved on this device (${sync.queued} waiting). Reason: ${sync.error}`, '<button class="btn sm" data-act="sync-retry">Send again</button>', 'danger');
   if (sync.conflict || sync.conflicts) top += banner('info', sync.conflict ? `${sync.conflict.what} was changed on two devices` : `${sync.conflicts} change${sync.conflicts === 1 ? '' : 's'} from two devices to look at`, sync.conflict?.note || 'Both versions are kept until you pick.', `${sync.conflicts ? '<button class="btn sm" data-act="conflict-review">Review</button>' : ''}<button class="btn ghost sm" data-act="conflict-ok">OK</button>`, 'ok');
+  if (accountMode()) top += pushBanner();
   main.innerHTML = top + SCREENS[r.name].render(S, r);
   bindScreen(r); if (key === lastRoute) scrollTo(0, y); else { scrollTo(0, 0); lastRoute = key; main.focus({ preventScroll: true }); }
   document.title = `${SCREENS[r.name].title || 'Level 27'} · Level 27`;
@@ -59,16 +81,21 @@ export const ACTIONS = {
     openSheet({ title: 'Changes from two devices', wide: true, body: cs.length ? cs.map(c => `<section class="card flat" style="margin-bottom:10px"><b>${esc(c.col === 'days' ? 'The day ' + c.id : c.col + ' ' + c.id)}</b><p class="xs mute">Saved on ${new Date(c.at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' })}</p>${c.fields.map(f => `<div class="kv"><span>${esc(f)}</span><b>This device: ${show(c.device?.[f])} · Account: ${show(c.server?.[f])}</b></div>`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm" data-keep="device" data-op="${esc(c.op_id)}">Keep this device’s</button><button class="btn ghost sm" data-keep="account" data-op="${esc(c.op_id)}">Keep the account’s</button></div></section>`).join('') : '<p class="mute sm">Nothing to look at. Everything was combined.</p>',
       init: el => el.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => { try { await resolveConflict(b.dataset.op, b.dataset.keep); closeSheet(true); toast('Kept'); } catch(e) { toast(e.message); } }) }); },
   'quick-add': () => quickAdd(),
+  'push-fix': () => import('./flows/settings.js').then(m => m.remindersSheet()),
+  'push-skip': async () => { (await import('./core/push.js')).notHere(); pushNote = null; render(); toast('No notification warning on this device. You can turn them on any time in You > Reminders.'); },
 };
 document.addEventListener('click', e => { if (!ready() || (accountMode() && !accountUnlocked())) return; const el = e.target.closest('[data-act]'); if (!el) return; const f = ACTIONS[el.dataset.act] || SCREENS[route().name].actions?.[el.dataset.act]; if (f) { e.preventDefault(); f(el, e); } });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-open][role=button]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('click', e => { if (!ready() || (accountMode() && !accountUnlocked())) return; const el = e.target.closest('[data-open]'); if (!el) return; const inner = e.target.closest('button,input,select,textarea,a,label,summary,[data-act]'); if (inner && inner !== el && el.contains(inner)) return; const [k, arg] = el.dataset.open.split(':'); const f = SCREENS[route().name].open?.[k]; if (f) { e.preventDefault(); f(el, arg); } });
 addEventListener('hashchange', () => { closeSheet(true); render(); });
 onChange(render);
-addEventListener('l27-account-ready',render);
+addEventListener('l27-account-ready',() => { render(); checkPush(true); });
+addEventListener('l27-push-changed', () => checkPush(true));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkPush(); });
+if (typeof navigator !== 'undefined' && navigator.serviceWorker?.addEventListener) navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'l27-push-changed') checkPush(true); });
 $('#fab').innerHTML = icon('plus'); $('#fab').onclick = () => { if (ready() && (!accountMode() || accountUnlocked())) quickAdd(); };
 render();
-(accountMode() ? connectAccount() : boot()).then(() => { if (ready()) { render(); if(!accountMode()) startReminders(); } else if(accountMode()) addEventListener('online',()=>{if(ready()) render();}); }).catch(e => { view.failed = true; $('#main').innerHTML = banner('alert', 'Level 27 could not open its storage', `This browser refused it (${String(e?.message || e)}). Private windows sometimes do this.`, '', 'danger'); });
+(accountMode() ? connectAccount() : boot()).then(() => { if (ready()) { render(); if(!accountMode()) startReminders(); else checkPush(true); } else if(accountMode()) addEventListener('online',()=>{if(ready()) render();}); }).catch(e => { view.failed = true; $('#main').innerHTML = banner('alert', 'Level 27 could not open its storage', `This browser refused it (${String(e?.message || e)}). Private windows sometimes do this.`, '', 'danger'); });
 // Hooks for the layout test page (same preview, demo data only).
 if (!accountMode()) window.L27_TEST = testHooks();
 
