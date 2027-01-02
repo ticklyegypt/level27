@@ -33,7 +33,7 @@ network call blocked, no search indexing. The build refuses to run if any file m
 | V3 | 29 of 29 screens | 74 of 74 |
 | V4 | 30 of 30 screens | 77 of 77 |
 | V5 (Jan 2, 1:25 AM) | 31 of 31 screens | 82 of 82 |
-| V6 (Jan 2, first prototype) | 32 of 32 screens | 83 of 83 |
+| V6 (Jan 2, with end-date, study and reminder what-ifs) | 32 of 32 screens | 85 of 85 |
 
 Found and fixed during these runs:
 - **Today showed "Long day" twice** on long days (the day type already says it). Fixed on V2, so it reaches the live app with the V2 merge.
