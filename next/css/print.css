@@ -57,3 +57,16 @@
   .cb-book, .cb-book * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .cb-line .grow { flex: 1; min-width: 0; }
+
+/* Command Book, second edition: marks, labels, charts with a scale, and pages for handwriting. */
+.cb-k { display: inline-block; min-width: 3.4mm; padding: 0 .6mm; border: .5pt solid #000; border-radius: .6mm; font-size: 6.5pt; line-height: 3.2mm; text-align: center; font-weight: 700; vertical-align: .3mm; }
+.cb-p { margin: .6mm 0 .4mm; } .cb-label { margin: 1.5mm 0 0; font-size: 8pt; font-weight: 700; } .cb-cont { margin: 0 0 1mm; font-size: 7.5pt; color: var(--cb-soft); text-transform: uppercase; letter-spacing: .06em; }
+.cb-chart .gl { stroke: #ddd; stroke-width: .6; } .cb-chart rect { fill: #666; }
+.cb-t.cal td { vertical-align: top; height: auto; padding: 1.2mm 1mm; } .cb-t.cal td:first-child { width: 14mm; } .cb-t.cal td:nth-child(2) { width: 22mm; font-size: 7.5pt; }
+.cb-t.sched td:first-child { width: 18mm; } .cb-t.sched td:nth-child(2) { width: 62mm; font-size: 7.5pt; color: var(--cb-soft); }
+.cb-t.stats td:not(:first-child), .cb-t.stats th:not(:first-child) { text-align: right; width: 20mm; }
+.cb-t.bal td:not(:first-child) { text-align: right; } .cb-t.bal td:last-child { text-align: left; width: 22mm; }
+.cb-notes { display: flex; flex-direction: column; height: 100%; } .cb-notes h3 { font-size: 7.5pt; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 2mm; border-bottom: .5pt solid #000; padding-bottom: .6mm; }
+.cb-paper { flex: 1; min-height: 240mm; }
+.cb-notes.grid .cb-paper { background-image: linear-gradient(#ccc .25mm, transparent .25mm), linear-gradient(90deg, #ccc .25mm, transparent .25mm); background-size: 5mm 5mm; }
+.cb-notes.blank .cb-paper { border: .4pt solid #ccc; }
