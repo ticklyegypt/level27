@@ -24,7 +24,8 @@ object HealthReader {
 
     /** Steps per calendar day (device time zone) and minutes asleep for the night that ended that morning. */
     suspend fun lastDays(client: HealthConnectClient, days: Int = 14, zone: ZoneId = ZoneId.systemDefault()): List<DayTotals> {
-        val today = LocalDate.now(zone), start = today.minusDays(days.toLong() - 1)
+        val today = LocalDate.now(zone)
+        val start = today.minusDays(days.toLong() - 1)
         val steps = client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
             metrics = setOf(StepsRecord.COUNT_TOTAL),
             timeRangeFilter = TimeRangeFilter.between(start.atStartOfDay(), today.plusDays(1).atStartOfDay()),
