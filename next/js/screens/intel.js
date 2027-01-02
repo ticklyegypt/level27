@@ -131,6 +131,7 @@ export const actions = {
     openSheet({ title: 'AI service test', body: `<div class="col" style="gap:6px">
       <p class="sm"><b>Key check:</b> ${sm.authOk ? 'requests with no key or a wrong key were refused.' : `not as expected (no key: ${res.noKey}, wrong key: ${res.wrongKey}).`}</p>
       <p class="sm"><b>Answers:</b> ${sm.answered} of ${res.calls.length} came back${res.calls.some(c => !c.ok) ? ` (the others answered ${[...new Set(res.calls.filter(c => !c.ok).map(c => c.status === 0 ? 'no reply' : c.status))].join(', ')})` : ''}${sm.avgMs != null ? `, ${sm.avgMs} ms on average in this browser` : ''}${sm.avgNeurons != null ? `, about ${sm.avgNeurons} Neurons each` : ''}.</p>
+      ${res.calls.find(c => c.error) ? `<p class="xs mute">What the service said: ${esc(res.calls.find(c => c.error).error)}</p>` : ''}
       <p class="sm"><b>Per-minute limit:</b> of ${res.burst.sent} sent at once, ${res.burst.ok} answered and ${res.burst.limited} were held back${res.burst.other ? `, ${res.burst.other} failed` : ''}.</p>
       <p class="sm"><b>Today so far:</b> ${u.calls ?? '?'} calls, ${u.neurons ?? '?'} Neurons of the 6,000 daily cap${u.avg_ms != null ? `, ${u.avg_ms} ms average AI time` : ''}.</p>
       <p class="xs mute">Sample data only. Your free allowance is 10,000 Neurons a day; this test used a small part of it.</p></div>` });

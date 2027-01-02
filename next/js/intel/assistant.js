@@ -134,7 +134,7 @@ export async function liveCheck({ url, key, fetchImpl = globalThis.fetch, sample
   for (const s of samples) {
     const t0 = performance.now(), r = await post(body(s)); let ok = false, reply = null;
     try { reply = await r.json(); ok = r.ok && typeof reply.answer === 'string'; } catch { /* not JSON */ }
-    out.calls.push({ status: r.status, ok, ms: Math.round(performance.now() - t0), aiMs: +r.headers.get('x-l27-ms') || null, neurons: +r.headers.get('x-l27-neurons') || null });
+    out.calls.push({ status: r.status, ok, error: ok ? null : [reply?.error, reply?.detail].filter(Boolean).join(': ').slice(0, 240) || null, ms: Math.round(performance.now() - t0), aiMs: +r.headers.get('x-l27-ms') || null, neurons: +r.headers.get('x-l27-neurons') || null });
   }
   const rs = await Promise.all(Array.from({ length: burst }, () => post(body(samples[0])).then(r => r.status)));
   out.burst = { sent: burst, ok: rs.filter(s => s === 200).length, limited: rs.filter(s => s === 429).length, other: rs.filter(s => s !== 200 && s !== 429).length };
