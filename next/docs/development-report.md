@@ -82,7 +82,7 @@ Found and fixed during these runs:
 | Exhausted quota, outages, invalid replies | **Tested.** Each ends in the built-in answer with a plain note: quota, outage, not JSON, invented numbers, claimed actions, missing key. |
 | Local engine works on its own | **Tested.** On this device only (the default) sends nothing; a built-in answer takes about 0.08 ms. |
 | No private information sent without permission | **Tested.** Only the question, the draft answer and the evidence cards go out. Health fields and day notes never do, and a source you turned off isn't sent. Nothing is sent unless you switch off "On this device only". |
-| Billing stays off | **Your dashboard step** (the API can't read billing): Workers & Pages, Plans says Free; Manage Account, Billing shows no paid subscription. |
+| Billing stays off | **Per you, Jan 2 at 7:03 AM Cairo:** no Workers plan was bought; the only purchase on the Cloudflare account is the domain. So the account is on the free Workers plan, where use past the free 10,000 Neurons a day is refused, not billed. The Worker's own cap of 6,000 Neurons and 150 calls a day is the hard limit below that. The phone dashboard didn't show the Plans and Billing pages, so this wasn't read on screen. The domain purchase may have left a payment method on the account; that alone doesn't turn on paid Workers. |
 | Speed and average compute | **Verified live.** About 3.4 seconds per answer on your phone, 0.7 seconds of it the model's own time, and about 2 Neurons a question. The 150-calls-a-day cap comes long before the 6,000-Neuron cap (150 questions is about 300 Neurons, 3% of the free 10,000). |
 
 ## V3 additions (Jan 2)
@@ -144,7 +144,7 @@ Each step is free. None is needed for the live app to keep working. I've done ev
 
 **Previews (to review V2–V4 on a phone)**
 1. ~~Cloudflare Pages project~~ **Done Jan 2.** Connected through the Cloudflare connector; previews are live (links above).
-2. ~~Your dedicated AI key~~ **Done Jan 2**, and the live test passed. **Still yours:** check billing in the Cloudflare dashboard: Workers & Pages, Plans says Free, and Billing shows no paid subscription. Don't add a payment method, so the free limit stays a hard stop.
+2. ~~Your dedicated AI key~~ **Done Jan 2**, and the live test passed. Billing: per you, no Workers plan was bought (only the domain). If you're ever at a computer, Workers & Pages should say Free; never choose Workers Paid, so the free limit stays a hard stop.
 
 **V2 account features (each needs your yes before I'd touch production)**
 3. **Deploy the new reminder function** (`push/index.ts` → `l27-push`), then turn on `pushV2` in `config.js`. Optional: set `L27_CRON_SECRET` and the matching header in the nightly job.
