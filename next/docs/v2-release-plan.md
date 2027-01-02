@@ -4,6 +4,11 @@ Progress (Jan 2): step 1 done, l27-link deployed at 7:17 AM Cairo, unused by the
 (`db/link/`, found missing from the live Part A) applied at about 2:36 PM Cairo after a checked server backup: 3-check 7 of 7,
 and records, accounts, access rules, scheduled jobs, change log and reminder devices unchanged
 (`db/link/live-run-2027-01-02.txt`). Linking stays off in the app (linkV2) until the real-device security tests pass.
+Step 2 done: `l27-push` version 2 deployed at 14:43:43 Cairo after the 8 pre-deployment checks passed
+(`test/fixtures/push-pre-deploy-2027-01-02.txt`); the deployed code reads back identical to `push/index.ts`. 15-minute watch:
+14:45 run hit pg_net's 5 s caller timeout during the first cold boot (1.1 s boot, no error, nothing due, covered by the
+15-minute window); 14:50 sent 1 (Asr, once); 14:55 sent 0. No error, read failed, claim failed or push refused lines;
+duplicates 0; devices 1; snapshot identical to after the link migration. No rollback. Log: level27/push-v2/live-deploy-2027-01-02.txt.
 
 The live app (level27.ticklyegypt.com) already runs V2 from `main` (commit 16a810e, the signed-in V2 that went live on
 Jan 1). This release adds the stabilization branch on top. **Nothing below has been done.** Each step waits for your yes,
@@ -21,7 +26,7 @@ one at a time, and each has its own check and its own undo.
 | Pod log screen left out, its readings kept | app | Same as live today. |
 | Preview build files (`preview/`) | repo only | None: the live site doesn't use them. |
 
-No database change: no SQL, no migration. Your records are not touched by any step.
+One database change, done separately with its own backup and approval: the linking tables and functions (`db/link/`). Your records are not touched by any step.
 
 ## Checks run on Jan 2 (all on sample data)
 | Check | Result |
@@ -60,10 +65,12 @@ No database change: no SQL, no migration. Your records are not touched by any st
 ### Step 4: merge `claude/v2-release` into `main`
 - `claude/v2-release` is this branch plus one line in `config.js` (`pushV2: true`), which turns on the editable reminders.
 - Live effect: GitHub Pages publishes it within a few minutes. Open the app once and it updates itself.
-- Check on your phone: You → Reminders → Turn on here → a test arrives; "Today's reminders" shows today's list; on the
-  PC, You → Add a device shows a code that the phone approves.
+- Check on your phone: You → Reminders → Turn on here → a test arrives; "Today's reminders" shows today's list.
+  Device linking stays hidden (`linkV2` is not set) until the real-device security tests pass; turning it on is its own step.
 - Undo: revert the merge commit on `main`. No data moves either way; devices that turned notifications on stay on.
 
 ## Later, optional
+- If the cold-start timeout repeats: give the 5-minute job a longer caller timeout (`timeout_milliseconds := 15000` in its
+  `net.http_post` call). That is a production SQL change and waits for your yes.
 - `L27_CRON_SECRET` on `l27-push` and the same header in the 5-minute job, so only the job can start a run.
 - V3 to V7 stay on their branches until each passes its own gate. They are not part of this release.
