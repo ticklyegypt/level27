@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, rea
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'preview-dist');
-const LEAVE_OUT = [/^next\/live\.html$/, /^next\/vendor\/supabase\//, /^worker\//, /^config\.js$/, /^next\/config\.js$/, /^push\//, /^link\//, /^v2-entry\.js$/, /^CNAME$/, /node_modules/, /^\.git/, /^preview/, /^next\/db\//, /^next\/test\/(app|sync|backup|dom)\//, /^next\/backup-lock/, /\.md$/];
+const LEAVE_OUT = [/^next\/live\.html$/, /^next\/vendor\/supabase\//, /^worker\//, /^config\.js$/, /^next\/config\.js$/, /^push\//, /^link\//, /^v2-entry\.js$/, /^CNAME$/, /node_modules/, /^\.git/, /^preview/, /^next\/db\//, /^next\/test\//, /^next\/backup-lock/, /\.md$/];
 if (out.startsWith(root + '/preview-dist')) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });

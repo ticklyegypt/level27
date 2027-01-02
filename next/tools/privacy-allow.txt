@@ -1,0 +1,3 @@
+# Lines reviewed as false alarms of privacy-check.mjs: "path sha256-of-the-line". One reason per entry.
+# pdf.test.mjs line 28: a y-coordinate on a made-up statement page, not money.
+next/test/app/pdf.test.mjs 9d7f5af2ab38a3a1c1d6c26c1b9ed9f2881021e545748d7f8ab3179d3ef26ca2
