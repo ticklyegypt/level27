@@ -41,3 +41,14 @@ jobs:
         run: |
           BASE=$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
           node next/tools/privacy-check.mjs "$BASE" HEAD
+  live-site:
+    # Confirms the live site serves exactly main's files. Public pages only; read-only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Live site matches main
+        run: node next/tools/verify-live.mjs origin/main https://level27.ticklyegypt.com ${{ github.ref == 'refs/heads/main' && '10' || '0' }}
