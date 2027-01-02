@@ -19,7 +19,7 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    env: { PGHOST: localhost, PGPORT: '5432', PGUSER: postgres, PGPASSWORD: postgres }
+    env: { PGHOST: localhost, PGPORT: '5432', PGUSER: postgres, PGPASSWORD: postgres, L27_TEST_DEPS: '${{ github.workspace }}/next/node_modules' }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
