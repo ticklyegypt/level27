@@ -16,6 +16,7 @@ check at install time).
 | Ollama adapter (off by default, this computer only) | written, tested with a stand-in fetch; unverified against a real Ollama |
 | Voice support check and opt-in rule (`voiceSupport`, `voiceMode`) | written, tested; no microphone code |
 | Ask screen using the router (every AI call passes the privacy gate and the daily count) | written, tested (1 source check; the Chrome V3 tests still pass) |
+| Settings show where each service runs, and each answer says which service answered (step 2) | written, tested (1 source check) |
 | Spoken answers (step 3): off by default, a Read aloud button per answer, a voice on this device only, answer text only (`pickLocalVoice`, `speechText`) | written, tested (3 checks); unverified on your phone and PC voices |
 | Voice input (step 4): off by default; on-device listening when the browser offers it; the browser's speech service only after its own tick; the words only fill the question box | written, tested (1 source check); unverified on your devices |
 | Automation rewording | designed |

@@ -198,3 +198,8 @@ test('voice input on the Ask screen: off by default, the browser service needs i
   assert.match(src, /voiceCloudOk: el\.namedItem\('voiceIn'\)\?\.checked && /, 'turning voice off also drops the browser-service yes');
   assert.match(src, /if \(mode\.mode === 'on-device'\) r\.processLocally = true/);
 });
+test('the Ask screen names which service answered and where it runs', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../../js/screens/intel.js', import.meta.url), 'utf8');
+  assert.match(src, /SCOPE_WORDS = \{ device: 'this device', computer: 'this computer', cloud: 'online' \}/);
+  assert.match(src, /whoAnswered\(m\.source\)/); assert.match(src, /Cloudflare Workers AI · online/); assert.match(src, /· this device<\/option>/);
+});
