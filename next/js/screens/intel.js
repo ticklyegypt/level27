@@ -12,14 +12,14 @@ import { SUGGESTED, applyDrafts, answer as engineAnswer } from '../intel/engine.
 import { SOURCES, LOCKED_OUT, DEFAULT_SOURCES } from '../intel/contracts.js';
 import { createAssistant, localRules, mockProvider, liveCheck } from '../intel/assistant.js';
 import { visibleInsights, setInsightState } from '../intel/insights.js';
-import { createRegistry, createRouter, createBudget, defineProvider, workersAiProvider, pickLocalVoice, speechText } from '../intel/providers.js';
+import { createRegistry, createRouter, createBudget, defineProvider, workersAiProvider, pickLocalVoice, speechText, voiceSupport, voiceMode } from '../intel/providers.js';
 
 export const title = 'Ask Level 27';
 const KEY = 'l27v3-intel', LABEL = { tasks: 'Tasks', money: 'Money', savings: 'Savings', career: 'Career', projects: 'Projects', checkins: 'Check-ins', notes: 'Day notes', health: 'Health and body' };
 const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week', 'This week'], ['last_week', 'Last week'], ['this_month', 'This month'], ['last_month', 'Last month'], ['this_year', 'This year'], ['last_year', 'Last year'], ['custom', 'Pick dates']];
 // Kept under the demo's own storage key, so it sits with the sample data and is cleared with it.
 const NS = 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
-const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, voiceOut: false, ...(store.get(KEY + ':prefs') || {}) });
+const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, voiceOut: false, voiceIn: false, voiceCloudOk: false, ...(store.get(KEY + ':prefs') || {}) });
 // The preview's AI key: only you hold it. It is kept in this browser's sample-data storage and cleared with it.
 const aiKey = () => store.get(KEY + ':aikey') || '';
 let prefs = loadPrefs(), conv = loadConv(), busy = null, openWhy = new Set();
@@ -88,6 +88,7 @@ function settingsCard() {
     <label class="row nowrap" style="gap:8px"><input type="checkbox" name="localOnly" ${prefs.localOnly ? 'checked' : ''}> On this device only (no AI service is called)</label>
     <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option><option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
     ${AI_URL ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" enterkeyhint="done" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-aitest">Test the AI service</button><p class="xs mute">About 17 calls on sample data: speed, usage, the key check and the per-minute limit.</p>' : ''}` : ''}
+    ${canListen() ? `<label class="row nowrap" style="gap:8px"><input type="checkbox" name="voiceIn" ${prefs.voiceIn ? 'checked' : ''}> Voice input: a Speak button fills the question box (you still tap Ask)</label><label class="row nowrap" style="gap:8px;margin-left:24px"><input type="checkbox" name="voiceCloudOk" ${prefs.voiceCloudOk ? 'checked' : ''} ${prefs.voiceIn ? '' : 'disabled'}> Also allow the browser's speech service when this device can't listen on its own (it may send your voice to the browser's maker)</label>` : ''}
     ${canSpeak() ? `<label class="row nowrap" style="gap:8px"><input type="checkbox" name="voiceOut" ${prefs.voiceOut ? 'checked' : ''}> Read answers aloud when I tap Read aloud (a voice on this device only; the records are never read)</label>` : ''}
     <label class="field"><span>Keep conversations</span><select class="input" name="retention"><option value="session" ${prefs.retention === 'session' ? 'selected' : ''}>Until I leave this screen</option><option value="7d" ${prefs.retention === '7d' ? 'selected' : ''}>7 days, on this device</option><option value="30d" ${prefs.retention === '30d' ? 'selected' : ''}>30 days, on this device</option></select></label>
     <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. ${AI_URL ? 'Workers AI runs on the free plan with a daily limit; past it, you get the built-in answer.' : 'No AI service is set up in this preview.'}</p>
@@ -97,7 +98,7 @@ function settingsCard() {
 export function render(S) {
   const T = today(), lastMsg = last(), wide = typeof matchMedia === 'function' && matchMedia('(min-width: 1000px)').matches;
   const convHtml = conv.length ? conv.map(message).join('') : `<p class="mute">Ask about your tasks, money, savings, career or projects. Every answer shows the records it used.</p>`;
-  const ask = `<form id="iq-form" class="col" style="margin-top:12px"><label class="field"><span>Your question</span><input class="input" name="q" maxlength="500" autocomplete="off" placeholder="What did I finish this week?"></label><small class="err" role="alert" hidden>Type a question.</small><div class="row"><button class="btn pri" type="submit" ${busy ? 'disabled' : ''}>Ask</button>${busy ? '<button class="btn ghost" type="button" data-act="iq-cancel">Cancel</button><span class="sm mute" role="status">Working\u2026</span>' : ''}</div></form>
+  const ask = `<form id="iq-form" class="col" style="margin-top:12px"><label class="field"><span>Your question</span><input class="input" name="q" maxlength="500" autocomplete="off" placeholder="What did I finish this week?"></label><small class="err" role="alert" hidden>Type a question.</small><div class="row"><button class="btn pri" type="submit" ${busy ? 'disabled' : ''}>Ask</button>${canListen() && prefs.voiceIn ? ' <button class="btn ghost" type="button" data-act="iq-mic">Speak</button>' : ''}${busy ? '<button class="btn ghost" type="button" data-act="iq-cancel">Cancel</button><span class="sm mute" role="status">Working\u2026</span>' : ''}</div></form>
     <div class="row" style="gap:6px;margin-top:10px" aria-label="Suggested questions">${SUGGESTED.map(q => `<button class="btn sm ghost" data-act="iq-suggest" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
   const left = card('Conversation', `<div class="col" style="gap:12px" aria-live="polite">${convHtml}</div>${ask}`, { icon: 'spark' });
   const right = card('Evidence', lastMsg ? evidenceList(lastMsg) : empty('list', 'Nothing yet', 'The records behind each answer show here.'), { icon: 'list', id: 'iq-evidence' });
@@ -121,6 +122,7 @@ async function ask(q) {
   finally { busy = null; saveConv(); rerender(); }
 }
 function rerender() { dispatchEvent(new Event('hashchange')); }
+const canListen = () => typeof window !== 'undefined' && voiceSupport(window).speechIn;
 const canSpeak = () => typeof window !== 'undefined' && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function';
 
 export function bind(root) {
@@ -128,7 +130,7 @@ export function bind(root) {
   if (f) f.onsubmit = e => { e.preventDefault(); const v = f.elements.namedItem('q').value; if (!v.trim()) { f.querySelector('.err').hidden = false; return; } ask(v); };
   const s = root.querySelector('#iq-set');
   // The key box sits in this form too: leaving it (as a tap on Save key does on a phone) must not redraw the form and empty it.
-  if (s) s.onchange = e => { if (e?.target?.id === 'iq-key') return; const el = s.elements; prefs = { ...prefs, sources: [...s.querySelectorAll('[name=src]:checked')].map(x => x.value), period: el.namedItem('period').value, from: el.namedItem('from').value, to: el.namedItem('to').value, localOnly: el.namedItem('localOnly').checked, provider: el.namedItem('provider').value, voiceOut: el.namedItem('voiceOut') ? el.namedItem('voiceOut').checked : prefs.voiceOut, retention: el.namedItem('retention').value }; savePrefs(); saveConv(); rerender(); };
+  if (s) s.onchange = e => { if (e?.target?.id === 'iq-key') return; const el = s.elements; prefs = { ...prefs, sources: [...s.querySelectorAll('[name=src]:checked')].map(x => x.value), period: el.namedItem('period').value, from: el.namedItem('from').value, to: el.namedItem('to').value, localOnly: el.namedItem('localOnly').checked, provider: el.namedItem('provider').value, voiceOut: el.namedItem('voiceOut') ? el.namedItem('voiceOut').checked : prefs.voiceOut, voiceIn: el.namedItem('voiceIn') ? el.namedItem('voiceIn').checked : prefs.voiceIn, voiceCloudOk: el.namedItem('voiceIn')?.checked && el.namedItem('voiceCloudOk') ? el.namedItem('voiceCloudOk').checked : false, retention: el.namedItem('retention').value }; savePrefs(); saveConv(); rerender(); };
   const d = root.querySelector('#iq-drafts');
   if (d) d.onsubmit = e => { e.preventDefault(); const m = last(), picked = [...d.querySelectorAll('[name=pick]:checked')].map(x => x.value); if (!picked.length) { d.querySelector('.err').hidden = false; return; }
     const edited = m.response.draft_actions.map(x => ({ ...x, title: d.elements.namedItem('t-' + x.id).value, date: d.elements.namedItem('d-' + x.id).value }));
@@ -144,6 +146,19 @@ export const actions = {
     const { voice, reason } = pickLocalVoice(speechSynthesis.getVoices(), document.documentElement.lang || 'en');
     if (!voice) { toast('Nothing read aloud: ' + reason); return; }
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(speechText(m.response)); u.voice = voice; u.lang = voice.lang; speechSynthesis.speak(u);
+  },
+  'iq-mic': async () => {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition; if (!Rec || !prefs.voiceIn) return;
+    const lang = document.documentElement.lang || 'en-US';
+    let onDevice = false;
+    if (typeof Rec.available === 'function') { try { onDevice = (await Rec.available({ langs: [lang], processLocally: true })) === 'available'; } catch { onDevice = false; } }
+    const mode = voiceMode({ voiceOn: prefs.voiceIn, voiceCloudOk: prefs.voiceCloudOk }, voiceSupport(window), onDevice);
+    if (!mode.ok) { toast('Not listening: ' + mode.reason); return; }
+    const r = new Rec(); r.lang = lang; r.interimResults = false; r.maxAlternatives = 1; if (mode.mode === 'on-device') r.processLocally = true;
+    // The words only fill the box. Voice never asks, sends or confirms anything by itself.
+    r.onresult = e => { const box = document.querySelector('#iq-form [name=q]'); if (box) { box.value = String(e.results?.[0]?.[0]?.transcript || '').slice(0, 500); box.focus(); } };
+    r.onerror = e => toast('Voice input stopped: ' + (e.error || 'it did not work'));
+    r.start(); toast(mode.mode === 'on-device' ? 'Listening on this device' : "Listening through the browser's speech service");
   },
   'iq-stopspeak': () => { if (canSpeak()) speechSynthesis.cancel(); },
   'iq-evidence': el => { const m = conv[+el.dataset.i]; openSheet({ title: 'Evidence', wide: true, body: evidenceList(m) }); },

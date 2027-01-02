@@ -189,3 +189,12 @@ test('the Ask screen keeps spoken answers off until switched on, and speaks only
   assert.match(src, /voiceOut: false,/); assert.match(src, /pickLocalVoice\(speechSynthesis\.getVoices\(\)/); assert.match(src, /speechText\(m\.response\)/);
   assert.equal((src.match(/speechSynthesis\.speak\(/g) || []).length, 1);
 });
+test('voice input on the Ask screen: off by default, the browser service needs its own tick, and words only fill the box', async () => {
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('../../js/screens/intel.js', import.meta.url), 'utf8');
+  assert.match(src, /voiceIn: false, voiceCloudOk: false,/);
+  assert.match(src, /voiceMode\(\{ voiceOn: prefs\.voiceIn, voiceCloudOk: prefs\.voiceCloudOk \}/);
+  const onresult = src.match(/r\.onresult = e => \{[^\n]*\};/)[0];
+  assert.doesNotMatch(onresult, /ask\(|submit|requestSubmit|click\(/, 'speech never sends the question');
+  assert.match(src, /voiceCloudOk: el\.namedItem\('voiceIn'\)\?\.checked && /, 'turning voice off also drops the browser-service yes');
+  assert.match(src, /if \(mode\.mode === 'on-device'\) r\.processLocally = true/);
+});
