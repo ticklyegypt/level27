@@ -122,7 +122,11 @@ export const actions = {
   'iq-savekey': () => { const v = document.getElementById('iq-key')?.value.trim() || ''; if (v.length < 24) { toast('That key is too short'); return; } store.set(KEY + ':aikey', v); assistant.clearCache(); toast('Key saved on this device'); rerender(); },
   'iq-forgetkey': () => { store.set(KEY + ':aikey', ''); assistant.clearCache(); toast('Key forgotten'); rerender(); },
   'iq-aitest': async el => {
-    if (!AI_URL || !aiKey()) return; el.disabled = true; el.textContent = 'Testing\u2026';
+    if (!AI_URL || !aiKey()) return;
+    // The service allows 10 questions a minute and the test uses them all, so a second run in the same minute is held back.
+    const waitS = Math.ceil((65e3 - (Date.now() - (+store.get(KEY + ':aitestAt') || 0))) / 1000);
+    if (waitS > 0) { toast(`Wait ${waitS} seconds: the last test used this minute's questions.`); return; }
+    store.set(KEY + ':aitestAt', Date.now()); el.disabled = true; el.textContent = 'Testing\u2026';
     const S = state(), T = today(), samples = SUGGESTED.slice(0, 4).map(q => { const r = engineAnswer(S, { query: q }, T); return { question: q, draft: r.response.answer, evidence: r.bundle.map(({ source_id, timestamp, excerpt, computed_facts }) => ({ source_id, timestamp, excerpt, computed_facts })) }; });
     let res; try { res = await liveCheck({ url: AI_URL, key: aiKey(), samples }); } catch (e) { res = { error: String(e?.message || e) }; }
     el.disabled = false; el.textContent = 'Test the AI service';
@@ -134,7 +138,7 @@ export const actions = {
       ${res.calls.find(c => c.error) ? `<p class="xs mute">What the service said: ${esc(res.calls.find(c => c.error).error)}</p>` : ''}
       <p class="sm"><b>Per-minute limit:</b> of ${res.burst.sent} sent at once, ${res.burst.ok} answered and ${res.burst.limited} were held back${res.burst.other ? `, ${res.burst.other} failed` : ''}.</p>
       <p class="sm"><b>Today so far:</b> ${u.calls ?? '?'} calls, ${u.neurons ?? '?'} Neurons of the 6,000 daily cap${u.avg_ms != null ? `, ${u.avg_ms} ms average AI time` : ''}.</p>
-      <p class="xs mute">Sample data only. Your free allowance is 10,000 Neurons a day; this test used a small part of it.</p></div>` });
+      <p class="xs mute">Sample data only. Your free allowance is 10,000 Neurons a day; this test used a small part of it. It uses a whole minute's questions, so wait a minute before running it again.</p></div>` });
   },
   'iq-forget': () => { conv = []; store.set(KEY + ':conv', []); assistant.clearCache(); toast('Conversations forgotten'); rerender(); },
   'iq-why': el => { const id = el.dataset.id; openWhy.has(id) ? openWhy.delete(id) : openWhy.add(id); rerender(); },
