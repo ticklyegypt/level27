@@ -233,3 +233,55 @@ test('the offline copy lists the two new files, with a new cache name', () => {
   const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
   assert.match(sw, /"\.\/js\/flows\/taskmenu\.js"/); assert.match(sw, /"\.\/js\/calc\/taskops\.js"/); assert.ok(+sw.match(/l27v2-preview-(\d+)/)[1] >= 21, 'cache name moved on');
 });
+
+test('offline: a delete made with no connection waits on the phone and reaches the laptop once the phone is back online', async () => {
+  let net = 'online';
+  const idb = new IDBFactory(), srv = await demoServer(idb, 'tm-off', { net: () => net });
+  const dev = async n => createSync({ db: await openStore(idb, 'tmo-' + n), transport: srv });
+  const phone = await dev('phone'), laptop = await dev('laptop');
+  const task = { title: 'Offline task', date: T, reminder: '08:00' };
+  await phone.put('tasks', 'o', task); await phone.flush(); await laptop.pull();
+  net = 'offline';
+  const s = { tasks: { o: structuredClone(task) }, days: {} }; ops.deleteTask(s, 'o');
+  await phone.put('tasks', 'o', s.tasks.o); await phone.flush().catch(() => {});
+  assert.equal((await phone.read('tasks', 'o')).data.deleted, true, 'deleted on the phone at once');
+  assert.notEqual((await laptop.read('tasks', 'o')).data.deleted, true, 'not yet on the laptop');
+  net = 'online'; await phone.flush(); await laptop.pull();
+  const lt = (await laptop.read('tasks', 'o')).data;
+  assert.deepEqual([lt.deleted, lt.reminder, lt.parkedReminder.reminder], [true, '', '08:00']);
+  assert.equal((await laptop.list('tasks')).length, 1);
+  phone.stop(); laptop.stop(); srv.close();
+});
+
+test('restore on two devices at the same time: one task, its XP once, no duplicate and nothing to review', async () => {
+  const idb = new IDBFactory(), srv = await demoServer(idb, 'tm-both');
+  const dev = async n => createSync({ db: await openStore(idb, 'tmb-' + n), transport: srv });
+  const a = await dev('a'), b = await dev('b');
+  const s0 = { tasks: { r: { title: 'Restored twice', date: T, done: true, doneDate: T, area: 'mind', reminder: '09:00' } }, days: { [T]: { date: T, xp: { mind: 10 } } } };
+  ops.deleteTask(s0, 'r');
+  await a.put('tasks', 'r', s0.tasks.r); await a.put('days', T, s0.days[T]); await a.flush(); await b.pull();
+  for (const d of [a, b]) { const s = { tasks: { r: (await d.read('tasks', 'r')).data }, days: { [T]: (await d.read('days', T)).data } }; ops.restoreTask(s, 'r'); await d.put('tasks', 'r', s.tasks.r); await d.put('days', T, s.days[T]); }
+  await a.flush(); await b.flush(); await a.pull(); await b.pull();
+  for (const d of [a, b]) {
+    assert.equal((await d.list('tasks')).length, 1, 'one task, not two');
+    const t = (await d.read('tasks', 'r')).data, day = (await d.read('days', T)).data;
+    assert.deepEqual([t.deleted, t.reminder, day.xp.mind], [false, '09:00', 10], 'XP back once, not 20');
+  }
+  a.stop(); b.stop(); srv.close();
+});
+
+test('no permanent delete anywhere: the app never removes a task record, and Recently deleted only brings back', () => {
+  const src = f => readFileSync(new URL('../../js/' + f, import.meta.url), 'utf8');
+  for (const f of ['screens/plan.js', 'screens/shared.js', 'flows/taskmenu.js', 'flows/taskform.js', 'calc/taskops.js', 'core/store.js'])
+    assert.doesNotMatch(src(f), /remove:\s*true|delete\s+(s|st|state)\.tasks\[|Delete forever|Empty (the )?bin|permanently/i, f);
+  const bin = plan.render(S(), { rest: ['deleted'] });
+  assert.doesNotMatch(bin, /data-act="(purge|destroy|forever|empty)/);
+});
+
+test('in-app reminders: a deleted or archived record never shows, even with its time still set; restored ones do', () => {
+  const s = { tasks: { d: { title: 'd', date: T, reminder: '00:00', deleted: true }, a: { title: 'a', date: T, reminder: '00:00', archived: true }, k: { title: 'k', date: T, reminder: '00:00' } } };
+  assert.deepEqual(dueReminders(s, T, 23 * 60).map(t => t.id), ['k']);
+  const s2 = { days: {}, projects: {}, tasks: { r: { title: 'r', date: T, reminder: '00:00' } } };
+  ops.deleteTask(s2, 'r'); assert.deepEqual(dueReminders(s2, T, 23 * 60), []);
+  ops.restoreTask(s2, 'r'); assert.deepEqual(dueReminders(s2, T, 23 * 60).map(t => t.id), ['r']);
+});
