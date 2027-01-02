@@ -20,11 +20,13 @@ psql -h /tmp/pgt -p 55432 -U postgres -X -q -c "drop database if exists l27link"
 $P -f /tmp/pgt/env.sql >/dev/null 2>&1
 $P -c "grant usage on schema public to service_role; grant all on all tables in schema public to service_role; create extension if not exists pgcrypto" >/dev/null 2>&1
 for s in 4a 4b 4c; do $P -v ON_ERROR_STOP=1 -f $DB/live/$s.sql >/dev/null 2>&1 || echo "setup: live $s failed"; done
+# The live project also has Part B (v2-part-b). It needs a fresh backup first, as on the live project.
+if [ "${L27_PART_B:-1}" = 1 ]; then $P -c "select l27_backup_make('$A', 'before-change')" >/dev/null; $P -v ON_ERROR_STOP=1 -f $DB/phase3-part-b.sql >/dev/null 2>&1 || echo "setup: Part B failed"; fi
 $P -v ON_ERROR_STOP=1 -c "$(sed '/create extension/,$d' $DB/../../push/setup.sql)" >/dev/null 2>&1 || echo "setup: push tables failed"
 $P -c "create schema cron; create table cron.job (jobid serial, jobname text, schedule text, command text, active boolean default true);
   insert into cron.job (jobname, schedule, command) values ('l27-reminders', '*/5 * * * *', 'select net.http_post(...)'),
   ('l27-backup-nightly', '30 0 * * *', 'select public.l27_backup_nightly()'), ('l27-history-tidy', '0 1 * * 6', 'select public.l27_history_tidy()')" >/dev/null
-check "Stand-in looks like the live project (Part A 4a-4c in place, no linking yet)" '^v2-part-a\|$' "$($P -c "select string_agg(version, ',') || '|' || coalesce(to_regproc('public.l27_link_redeem')::text, '') from public.l27_schema")"
+check "Stand-in looks like the live project (Part A 4a-4c and Part B in place, no linking yet)" '^v2-part-a(,v2-part-b)?\|$' "$($P -c "select string_agg(version, ',') || '|' || coalesce(to_regproc('public.l27_link_redeem')::text, '') from public.l27_schema")"
 
 echo "== Backup first"
 out=$($P -f $L/1-backup.sql 2>&1); check "Fresh backup made and all 4 checks true" '^([^|]*\|[^|]*\|t ?){4}$' "$(echo "$out" | grep '|' | tr '\n' ' ')"
@@ -42,7 +44,7 @@ out=$($P -f $L/3-check.sql 2>&1); check "Read-only check: all 7 lines true" '^([
 echo "== Guard"
 $P -c "drop database if exists l27link_g" >/dev/null 2>&1; psql -h /tmp/pgt -p 55432 -U postgres -X -q -c "create database l27link_g template l27link" >/dev/null 2>&1
 $P -d l27link_g -f $L/4-rollback.sql >/dev/null 2>&1
-out=$(sed "s/^insert into public.l27_schema (version, note) values ('v2-link'/update public.l27_docs set data = '{\"x\":1}' where id = 't1';\n&/" $L/2-migrate.sql | psql -h /tmp/pgt -p 55432 -U postgres -d l27link_g -X -q -t -A 2>&1)
+out=$(sed "s/^insert into public.l27_schema (version, note) values ('v2-link'/set local session_replication_role = replica; update public.l27_docs set data = '{\"x\":1}' where id = 't1'; set local session_replication_role = origin;\n&/" $L/2-migrate.sql | psql -h /tmp/pgt -p 55432 -U postgres -d l27link_g -X -q -t -A 2>&1)
 check "A record change during the migration stops it and nothing is saved" 'STOPPED.*NOT saved' "$(echo $out)"
 check "... the record is as it was" '^\{"title": "Sample task"\}$' "$(psql -h /tmp/pgt -p 55432 -U postgres -d l27link_g -X -q -t -A -c "select data from l27_docs where id = 't1'")"
 psql -h /tmp/pgt -p 55432 -U postgres -X -q -c "drop database l27link_g" >/dev/null 2>&1
@@ -114,5 +116,6 @@ check "Rollback leaves records as they were" "^$D1$" "$(docs_sig)"
 same "Rollback leaves scheduled jobs as they were" "$J0" "$(jobs_sig)"
 check "Nothing of linking is left, and the version line is gone" '^\|\|0$' "$($P -c "select coalesce(to_regproc('public.l27_link_redeem')::text, '') || '|' || coalesce(to_regclass('public.l27_link_requests')::text, '') || '|' || (select count(*) from l27_schema where version = 'v2-link')")"
 check "Backups are all still there after the rollback" '^[1-9]' "$($P -c "select count(*) from l27_backups where kind = 'before-change'")"
+check "Part B's version line is still there" '^[01]$' "$($P -c "select count(*) from l27_schema where version = 'v2-part-b'")"
 out=$($P -v ON_ERROR_STOP=1 -f $L/2-migrate.sql 2>&1); check "The migration can be applied again after a rollback" 'Link step 2 saved' "$out"
 echo "$pass passed, $fail failed"
