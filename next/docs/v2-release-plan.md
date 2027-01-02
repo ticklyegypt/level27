@@ -58,11 +58,16 @@ One database change, done separately with its own backup and approval: the linki
   reminders from your real settings without sending anything.
 - Undo: put back `push/index.ts` from `main` (commit 16a810e).
 
+### Step 2b: 15-second caller timeout for the reminder job (done)
+- Approved Jan 2, 3:09 PM; applied 3:10 PM Cairo with `db/cron-timeout/1-apply.sql`, old job saved first. Only the
+  timeout changed. Runs at 15:10, 15:15, 15:20 and 15:25: all 200 `{"ok":true,"users":1,"sent":0}`, no timeouts, no
+  duplicates. Snapshot after: unchanged. No rollback. Undo: `db/cron-timeout/3-undo.sql`.
+
 ### Step 3: a fresh backup (your step)
 - In the live app: You → Settings → "Back up your account" saves a file to the device. Keep it somewhere only you can
   open, because the file itself is not locked. The nightly server backup also runs at 2:30 AM Cairo.
 
-### Step 4: merge `claude/v2-release` into `main`
+### Step 4: merge `claude/v2-release` into `main` (proposal: docs/v2-step4-proposal.md)
 - `claude/v2-release` is this branch plus one line in `config.js` (`pushV2: true`), which turns on the editable reminders.
 - Live effect: GitHub Pages publishes it within a few minutes. Open the app once and it updates itself.
 - Check on your phone: You → Reminders → Turn on here → a test arrives; "Today's reminders" shows today's list.
@@ -70,7 +75,5 @@ One database change, done separately with its own backup and approval: the linki
 - Undo: revert the merge commit on `main`. No data moves either way; devices that turned notifications on stay on.
 
 ## Later, optional
-- If the cold-start timeout repeats: give the 5-minute job a longer caller timeout (`timeout_milliseconds := 15000` in its
-  `net.http_post` call). That is a production SQL change and waits for your yes.
 - `L27_CRON_SECRET` on `l27-push` and the same header in the 5-minute job, so only the job can start a run.
 - V3 to V7 stay on their branches until each passes its own gate. They are not part of this release.
