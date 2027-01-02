@@ -27,10 +27,11 @@ jobs:
         with: { node-version: '22' }
       - name: Test tools (not shipped with the app)
         working-directory: next
-        run: npm install --no-save --no-package-lock jsdom fake-indexeddb pg
-      - name: App checks
+        run: npm install --no-save --no-package-lock jsdom fake-indexeddb pg pdfjs-dist
+      - name: App checks (none may be skipped)
         working-directory: next
-        run: node --test test/app/*.test.mjs
+        shell: bash
+        run: set -o pipefail; node --test test/app/*.test.mjs | tee /tmp/app.txt && ! grep -qE '^# skipped [1-9]' /tmp/app.txt
       - name: Sync and device-linking checks (stand-in Postgres, made-up accounts)
         working-directory: next
         run: set -o pipefail; bash test/sync/run.sh | tee /tmp/sync.txt && ! grep -qE "[1-9][0-9]* failed|# fail [1-9]" /tmp/sync.txt
