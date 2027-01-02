@@ -42,6 +42,18 @@ jobs:
         run: |
           BASE=$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
           node next/tools/privacy-check.mjs "$BASE" HEAD
+  interaction:
+    # The interaction tests in Chrome, which GitHub's runner already has installed. Demo build, served on localhost only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm install --no-save --no-package-lock playwright-core
+      - run: node preview/build.mjs
+      - name: Interaction tests in Chrome
+        run: node next/tools/run-interaction.mjs
   live-site:
     # Confirms the live site serves exactly main's files. Public pages only; read-only.
     runs-on: ubuntu-latest
