@@ -22,7 +22,7 @@ test('validation names each problem in plain words and refuses "run without aski
 test('a daily briefing fires once after its time, writes only inside the run, and is not made up the next day', () => {
   const S = base(), before = JSON.stringify(S.tasks), id = add(S, { name: 'Morning', trigger: { type: 'daily', time: '08:00' }, actions: [{ type: 'briefing' }] });
   assert.equal(A.tick(S, ctx(7 * 60)).length, 0);
-  const [r] = A.tick(S, ctx(8 * 60 + 5)); assert.equal(r.status, 'done'); assert.match(r.steps[0].summary, /^Wednesday: 1 task for today, 1 past its day\. Start with 1\. Call the bank/);
+  const [r] = A.tick(S, ctx(8 * 60 + 5)); assert.equal(r.status, 'done'); assert.match(r.steps[0].summary, /^Wednesday\. 1 task for today and 1 past its day\. Start with 1\. Call the bank.*Money left this month: 500 EGP/);
   assert.equal(A.tick(S, ctx(9 * 60)).length, 0, 'same slot does not fire twice'); assert.equal(JSON.stringify(S.tasks), before);
   assert.equal(A.tick(S, ctx(7 * 60, '2027-01-21')).length, 0, 'the next morning before 8 does not make up anything');
   assert.equal(S.automations[id].last, 'd' + T);
@@ -83,4 +83,48 @@ test('weekly runs once a week, late if missed; money_low fires once a month; una
 test('describe says when it runs and whether it asks', () => {
   assert.equal(A.describe({ trigger: { type: 'weekly', weekday: 6, time: '10:00' }, actions: [{ type: 'draft_plan' }], mode: 'ask' }), 'Every Saturday at 10:00: draft a plan for the week. Asks you first.');
   assert.equal(A.TEMPLATES.every(t => A.validate({ ...t }, base()).length === 0), true);
+});
+
+// ---- added Jan 2: conditions, next run, partial approval, rollback, pause for a while, two devices offline ----
+test('a long-day condition skips the day without making it up', () => {
+  const S = base(); S.settings.longDays = [3]; // Wednesday
+  const id = add(S, { name: 'Brief', condition: 'skip_long', trigger: { type: 'daily', time: '08:00' }, actions: [{ type: 'briefing' }] });
+  assert.equal(A.tick(S, ctx(600)).length, 0); assert.equal(S.automations[id].last, 'd' + T, 'the slot is used up'); assert.match(A.describe(S.automations[id]), /Not on long days/);
+  assert.equal(A.tick(S, ctx(600, '2027-01-21')).length, 1);
+});
+test('on a long day the briefing is shorter', () => {
+  const S = base(); S.settings.longDays = [3]; const long = A.briefing(S, T); S.settings.longDays = []; const normal = A.briefing(S, T);
+  assert.match(long, /a long day/); assert.ok(long.length < normal.length); assert.ok(!/Start with/.test(long));
+});
+test('next run: later today, or the next allowed day, or the next weekly slot', () => {
+  const S = base(), id = add(S, { name: 'B', trigger: { type: 'daily', time: '08:00' }, actions: [{ type: 'briefing' }] });
+  assert.deepEqual(A.nextRun(S.automations[id], S, T, 7 * 60), { date: T, time: '08:00' });
+  assert.deepEqual(A.nextRun(S.automations[id], S, T, 9 * 60), { date: '2027-01-21', time: '08:00' });
+  const w = add(S, { name: 'W', trigger: { type: 'weekly', weekday: 6, time: '10:00' }, actions: [{ type: 'draft_plan' }] });
+  assert.deepEqual(A.nextRun(S.automations[w], S, T, 600), { date: '2027-01-23', time: '10:00' });
+  S.automations[id].enabled = false; assert.equal(A.nextRun(S.automations[id], S, T, 600), null);
+});
+test('approving only some changes applies just those and notes the rest', () => {
+  const S = base(); S.tasks.t4 = { title: 'Old one', date: '2027-01-12', done: false };
+  add(S, { name: 'Sweep', trigger: { type: 'overdue', time: '09:00' }, actions: [{ type: 'move_overdue' }] });
+  const [r] = A.tick(S, ctx(600)); assert.equal(r.steps[0].ops.length, 2);
+  const a = A.approve(S, r.id, { ...ctx(601), only: [0] }); assert.ok(a.ok);
+  const moved = ['t1', 't4'].filter(k => S.tasks[k].date === T); assert.equal(moved.length, 1); assert.match(a.run.steps[0].notes.join(' '), /1 left out by you/);
+});
+test('rollback undoes every change since a moment, newest first, and leaves older ones', () => {
+  const S = base(); add(S, { name: 'Auto', mode: 'auto', trigger: { type: 'daily', time: '08:00' }, actions: [{ type: 'create_task', title: 'A', in_days: 0 }] });
+  const [r1] = A.tick(S, ctx(600)); const [r2] = A.tick(S, ctx(600, '2027-01-21'));
+  const res = A.rollbackSince(S, r2.at, 9e15); assert.equal(res.undone, 1); assert.equal(S.agentRuns[r1.id].status, 'done'); assert.equal(S.agentRuns[r2.id].status, 'undone');
+});
+test('pause for a while carries on by itself after the time', () => {
+  const S = base(); add(S, { name: 'B', trigger: { type: 'daily', time: '08:00' }, actions: [{ type: 'briefing' }] });
+  const c = ctx(600); A.pauseFor(S, 2, c.now); assert.equal(A.tick(S, c).length, 0);
+  assert.equal(A.tick(S, { ...ctx(600, '2027-01-21'), now: c.now + 3 * 36e5 }).length, 1); assert.equal(S.settings.agent.paused, false);
+});
+test('two devices running the same automation offline make the same run and the same task, so syncing keeps one', () => {
+  const a = base(), b = base(), auto = { id: 'au1', name: 'Auto', mode: 'auto', trigger: { type: 'daily', time: '08:00' }, actions: [{ type: 'create_task', title: 'Water plants', in_days: 0 }] };
+  A.saveAutomation(a, auto, { now: 1, makeId }); A.saveAutomation(b, auto, { now: 1, makeId });
+  const [ra] = A.tick(a, ctx(600)), [rb] = A.tick(b, ctx(610));
+  assert.equal(ra.id, rb.id); assert.deepEqual(Object.keys(a.tasks).sort(), Object.keys(b.tasks).sort());
+  const merged = { ...a.tasks, ...b.tasks }; assert.equal(Object.values(merged).filter(t => t.title === 'Water plants').length, 1);
 });

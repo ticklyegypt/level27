@@ -12,7 +12,8 @@
 // - Missed slots are not made up: a daily run missed yesterday is skipped; a weekly or monthly one runs once, late.
 import { addDays, dow, monthKey, DOW } from '../core/time.js';
 import { answer } from '../intel/engine.js';
-import { monthMoney, moneyLeft } from '../calc/money.js';
+import { monthMoney, moneyLeft, dailyAllowance } from '../calc/money.js';
+import { service } from '../calc/service.js';
 
 export const TRIGGERS = {
   daily: { label: 'Every day', params: ['time'] },
@@ -75,7 +76,7 @@ export function saveAutomation(S, auto, { now, makeId }) {
   S.automations ||= {}; const problems = validate(auto, S); if (problems.length) return { ok: false, problems };
   const id = auto.id || makeId(), old = S.automations[id];
   S.automations[id] = { id, name: String(auto.name).trim().slice(0, 80), trigger: { ...auto.trigger }, actions: auto.actions.map(a => ({ ...a, in_days: a.in_days != null ? +a.in_days : undefined })),
-    mode: auto.mode === 'auto' ? 'auto' : 'ask', enabled: auto.enabled !== false, created: old?.created || now, updated: now, last: old?.last || null };
+    mode: auto.mode === 'auto' ? 'auto' : 'ask', condition: CONDITIONS[auto.condition] ? auto.condition : 'any', enabled: auto.enabled !== false, created: old?.created || now, updated: now, last: old?.last || null };
   return { ok: true, id };
 }
 export const setEnabled = (S, id, on, now) => { const a = S.automations[id]; if (a) { a.enabled = !!on; a.updated = now; } return !!a; };
@@ -94,11 +95,7 @@ export function slotFor(auto, S, T, mins) {
 
 // Works out what each action would do now, without changing anything.
 function prepare(S, a, T) {
-  if (a.type === 'briefing') {
-    const r = answer(S, { query: 'What should I do first today?' }, T), open = Object.values(S.tasks || {}).filter(x => isOpen(x) && x.date === T).length;
-    const late = Object.values(S.tasks || {}).filter(x => isOpen(x) && x.date && x.date < T).length;
-    return { type: a.type, summary: `${DOW[dow(T)]}: ${open} task${open === 1 ? '' : 's'} for today${late ? `, ${late} past its day` : ''}. ${r.response.answer}`, evidence: r.bundle.map(b => b.source_id), ops: [] };
-  }
+  if (a.type === 'briefing') return { type: a.type, summary: briefing(S, T), ops: [] };
   if (a.type === 'remind') return { type: a.type, summary: String(a.text).slice(0, 200), ops: [] };
   if (a.type === 'draft_plan') { const r = answer(S, { query: 'Plan my next week' }, T); return { type: a.type, summary: r.response.answer, drafts: r.response.draft_actions, ops: [] }; }
   if (a.type === 'create_task') { const date = addDays(T, +a.in_days || 0); return { type: a.type, summary: `Add "${a.title}" for ${date}.`, ops: [{ op: 'add_task', title: String(a.title).trim().slice(0, 140), area: AREAS.includes(a.area) ? a.area : 'mind', date }] }; }
@@ -115,7 +112,7 @@ function execute(S, run, { now, makeId, fail }) {
   try {
     for (const step of run.steps) for (const o of step.ops) {
       if (fail?.(o)) throw new Error('Test failure');
-      if (o.op === 'add_task') { const id = makeId(); S.tasks[id] = { title: o.title, description: '', space: o.area === 'career' ? 'work' : 'personal', area: o.area, date: o.date, first: o.date, created: now, main: false, second: false, done: false, priority: 'normal', status: 'open', source: 'agent', agentRun: run.id }; undo.push({ op: 'drop_task', id }); }
+      if (o.op === 'add_task') { const id = `${run.id}-t${undo.length}`; S.tasks[id] = { title: o.title, description: '', space: o.area === 'career' ? 'work' : 'personal', area: o.area, date: o.date, first: o.date, created: now, main: false, second: false, done: false, priority: 'normal', status: 'open', source: 'agent', agentRun: run.id }; undo.push({ op: 'drop_task', id }); }
       else if (o.op === 'move_task') { const t = S.tasks[o.id]; if (!isOpen(t) || t.date !== o.from) { step.notes = [...(step.notes || []), `"${t?.title || 'A task'}" changed since, so it was left as is.`]; continue; } t.date = o.to; undo.push({ op: 'move_back', id: o.id, from: o.to, to: o.from }); }
     }
   } catch (e) {
@@ -138,14 +135,17 @@ export function tick(S, { T, mins, now, makeId }) {
   S.automations ||= {}; S.agentRuns ||= {};
   const ag = agentOf(S), made = [];
   for (const r of Object.values(S.agentRuns)) if (r.status === 'waiting' && now - r.at > APPROVAL_DAYS * 864e5) { r.status = 'expired'; r.finished = now; }
-  if (ag.paused || ag.stopped) return made;
+  if (pausedNow(S, now)) return made;
   for (const auto of Object.values(S.automations)) {
     if (!auto.enabled) continue;
     const slot = slotFor(auto, S, T, mins);
     if (!slot || auto.last === slot) continue;
+    if (!conditionOk(auto, S, T)) { auto.last = slot; continue; } // skipped today by its condition
     auto.last = slot;
     let steps; try { steps = auto.actions.map(a => prepare(S, a, T)); } catch { steps = null; }
-    const run = { id: makeId(), automation: auto.id, name: auto.name, at: now, slot, date: T, steps: steps || [], status: 'waiting' };
+    // The same automation and slot always give the same run id, so two devices that both run it offline make one record.
+    const run = { id: `run-${auto.id}-${slot}`, automation: auto.id, name: auto.name, at: now, slot, date: T, steps: steps || [], status: 'waiting' };
+    if (S.agentRuns[run.id]) continue;
     if (!steps) { run.status = 'failed'; run.error = 'This automation could not be prepared.'; run.finished = now; }
     else if (!steps.some(s => s.ops.length)) { run.status = 'done'; run.finished = now; run.undo = []; }
     else if (!needsApproval(auto)) execute(S, run, { now, makeId });
@@ -163,13 +163,16 @@ export function runNow(S, id, { T, now, makeId }) {
   S.agentRuns[run.id] = run; return run;
 }
 
-export function approve(S, runId, { T, now, makeId, fail }) {
+export function approve(S, runId, { T, now, makeId, fail, only }) {
   const run = S.agentRuns?.[runId], ag = agentOf(S);
   if (!run || run.status !== 'waiting') return { ok: false, why: 'This is no longer waiting.' };
   if (ag.stopped) return { ok: false, why: 'Emergency stop is on. Turn it off first.' };
   // Prepare again, so what you approve matches your records now, not when the run was queued.
   const auto = S.automations[run.automation];
   if (auto) run.steps = auto.actions.map(a => prepare(S, a, T)).map((s, i) => ({ ...s, drafts: run.steps[i]?.drafts ?? s.drafts }));
+  if (Array.isArray(only)) { // you ticked some of the changes: the rest are left out and noted
+    let k = 0; for (const st of run.steps) { const before = st.ops.length; st.ops = st.ops.filter(() => only.includes(k++)); if (st.ops.length < before) st.notes = [...(st.notes || []), `${before - st.ops.length} left out by you.`]; }
+  }
   run.approved = now; execute(S, run, { now, makeId, fail });
   return { ok: run.status === 'done', run };
 }
@@ -196,5 +199,54 @@ export const history = (S, n = 50) => Object.values(S.agentRuns || {}).sort((a, 
 export function describe(auto) {
   const t = auto.trigger, tm = t.time ? ` at ${t.time}` : '';
   const when = { daily: `Every day${tm}`, weekly: `Every ${DOW[t.weekday]}${tm}`, monthly: `On day ${t.monthday} of each month${tm}`, overdue: `When a task is past its day, checked from ${t.time}`, no_checkin: `If the evening check-in isn't done by ${t.time}`, money_low: `When money left falls below ${t.amount} EGP` }[t.type] || '';
-  return `${when}: ${auto.actions.map(a => ACTIONS[a.type]?.label.toLowerCase()).join(', then ')}. ${needsApproval(auto) ? 'Asks you first.' : 'Runs without asking.'}`;
+  const cond = auto.condition && auto.condition !== 'any' ? ` ${CONDITIONS[auto.condition]}.` : '';
+  return `${when}: ${auto.actions.map(a => ACTIONS[a.type]?.label.toLowerCase()).join(', then ')}.${cond} ${needsApproval(auto) ? 'Asks you first.' : 'Runs without asking.'}`;
 }
+
+// ---- the daily briefing: what's on today, worked out from your own records ----
+export function briefing(S, T) {
+  const long = (S.settings.longDays || []).includes(dow(T)), tasks = Object.values(S.tasks || {});
+  const today = tasks.filter(x => isOpen(x) && x.date === T), late = tasks.filter(x => isOpen(x) && x.date && x.date < T);
+  const main = tasks.find(x => isOpen(x) && x.main && (!x.date || x.date <= T));
+  const parts = [`${DOW[dow(T)]}${long ? ', a long day' : ''}.`];
+  parts.push(`${today.length} task${today.length === 1 ? '' : 's'} for today${late.length ? ` and ${late.length} past ${late.length === 1 ? 'its day' : 'their day'}` : ''}.`);
+  if (main) parts.push(`Main priority: ${main.title}.`);
+  if (!long) { const r = answer(S, { query: 'What should I do first today?' }, T); if (r.intent === 'prioritize' && /^Start with/.test(r.response.answer)) parts.push(r.response.answer); }
+  const mm = monthMoney(S, monthKey(T));
+  if (mm.total) { const d = dailyAllowance(mm, T); parts.push(`Money left this month: ${Math.round(moneyLeft(mm).value).toLocaleString('en-US')} EGP, about ${Math.max(0, Math.round(d.perDay)).toLocaleString('en-US')} a day for ${d.daysLeft} day${d.daysLeft === 1 ? '' : 's'}.`); }
+  const sv = S.settings.countdown ? service(S.settings.countdown, S.settings.longDays || [], T) : null;
+  if (sv && sv.left >= 0) parts.push(`${sv.left} day${sv.left === 1 ? '' : 's'} to ${S.settings.countdown.label || 'your countdown'}.`);
+  if (!S.days?.[addDays(T, -1)]?.checked && S.days?.[addDays(T, -1)]) parts.push("Yesterday's evening check-in is still open.");
+  return parts.join(' ');
+}
+
+// ---- conditions: an automation can skip long days or run on long days only ----
+export const CONDITIONS = { any: 'Every day it fires', skip_long: 'Not on long days', only_long: 'Only on long days' };
+export const conditionOk = (auto, S, T) => { const c = auto.condition || 'any', long = (S.settings.longDays || []).includes(dow(T)); return c === 'any' || (c === 'skip_long' ? !long : long); };
+
+// ---- when it runs next, for the list of automations ----
+export function nextRun(auto, S, T, mins) {
+  const t = auto.trigger, at = t.time ? toMins(t.time) : 0;
+  if (!auto.enabled) return null;
+  const okDay = d => conditionOk(auto, S, d);
+  if (t.type === 'daily') { for (let i = 0; i < 14; i++) { const d = addDays(T, i); if ((i > 0 || (mins < at && auto.last !== 'd' + T)) && okDay(d)) return { date: d, time: t.time }; } return null; }
+  if (t.type === 'weekly') { for (let i = 0; i < 21; i++) { const d = addDays(T, i); if (dow(d) === t.weekday && (i > 0 || mins < at) && okDay(d) && auto.last !== 'w' + d) return { date: d, time: t.time }; } return null; }
+  if (t.type === 'monthly') { let mk = monthKey(T); for (let i = 0; i < 3; i++) { const d = `${mk}-${String(t.monthday).padStart(2, '0')}`; if ((d > T || (d === T && mins < at)) && auto.last !== 'm' + d) return { date: d, time: t.time }; mk = nextMonthKey(mk); } return null; }
+  return { when: 'check', time: t.time || null }; // event triggers run when their condition is met
+}
+const nextMonthKey = mk => { const [y, m] = mk.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+
+// ---- rollback: undo every change runs made since a moment, newest first ----
+export function rollbackSince(S, since, now) {
+  const runs = Object.values(S.agentRuns || {}).filter(r => r.status === 'done' && r.undo?.length && (r.finished || r.at) >= since).sort((a, b) => (b.finished || b.at) - (a.finished || a.at));
+  const notes = []; let n = 0;
+  for (const r of runs) { const u = undo(S, r.id, now); if (u.ok) { n++; notes.push(...u.notes); } }
+  return { undone: n, notes };
+}
+
+// ---- pause for a while: stops runs until a time, then carries on by itself ----
+export function pauseFor(S, hours, now) { const ag = agentOf(S); ag.paused = true; ag.until = now + hours * 36e5; ag.changed = now; }
+export const pausedNow = (S, now) => { const ag = S.settings.agent || {}; if (ag.stopped) return true; if (!ag.paused) return false; if (ag.until && now >= ag.until) { ag.paused = false; ag.until = null; return false; } return true; };
+
+// What an automation would do right now, worked out on a copy. Nothing is changed.
+export function dryRun(S, auto, T) { return (auto.actions || []).map(a => { try { return prepare(structuredClone(S), a, T); } catch { return { type: a.type, summary: 'This action could not be worked out.' }; } }); }
