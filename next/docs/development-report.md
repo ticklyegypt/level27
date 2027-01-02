@@ -1,6 +1,6 @@
 # Level 27 development report
 
-Kept up to date during continuous development. Last update: **Jan 2, 2027, about 1:15 AM (Cairo)**.
+Kept up to date during continuous development. Last update: **Jan 2, 2027, about 3:30 AM (Cairo)**.
 
 Nothing was merged to `main`, nothing was deployed, and the production database, sign-in settings and your
 records were not touched. All work used synthetic data. The live app (V2 on `main`) was not changed.
@@ -12,6 +12,7 @@ records were not touched. All work used synthetic data. The live app (V2 on `mai
 | `claude/v3-intelligence` | Ask Level 27 (local, always available) plus optional Workers AI with a hard daily cap | **Preview only** (sample data) |
 | `claude/v4-ecosystem` | Connections hub; read-only Google Calendar gateway; CSV, Excel and PDF statement import; encrypted Drive backup client; Android companion source with widget | **Preview only.** Nothing connected |
 | `claude/v5-agent` | Personal Agent: automations, approval queue, history with undo, pause and emergency stop | **Prototype, preview only** (sample data) |
+| `claude/v6-simulation` | Life Simulation: money what-if (levers, months ahead, range, savings goals) | **First prototype, preview only** (sample data) |
 
 Each branch is built on the one before, so V5 includes V4, V3 and V2's work.
 
@@ -56,7 +57,7 @@ Found and fixed during these runs:
 - **Android companion and widget:** Kotlin source that reads steps and sleep from Health Connect, read only, with **no internet permission**. It shares a file you import in Body → Import, so a value you typed still wins. The widget shows the countdown and today's steps. **This code has never been compiled:** the Android SDK can't be downloaded here.
 
 ## Workers AI: your checks before it touches your account
-Written and tested here; **not deployed yet** (the Worker is with the Cloudflare setup now). "Tested" below means
+**Deployed Jan 2** at `level27-ai.ticklyegypt.workers.dev`, Free plan, previews only. **No key is set yet, so it refuses every question.** Live checks so far (no AI used): a request from outside the previews was refused (403); a question from the V3 preview without a key was refused (401) and the built-in answer took over with a plain note. "Tested" below means
 tested against the Worker's own code with a stand-in Workers AI, no network.
 
 | Your check | Where it stands |
@@ -68,12 +69,28 @@ tested against the Worker's own code with a stand-in Workers AI, no network.
 | Local engine works on its own | **Tested.** On this device only (the default) sends nothing; a built-in answer takes about 0.08 ms. |
 | No private information sent without permission | **Tested.** Only the question, the draft answer and the evidence cards go out. Health fields and day notes never do, and a source you turned off isn't sent. Nothing is sent unless you switch off "On this device only". |
 | Billing stays off | **Your dashboard step** (the API can't read billing): Workers & Pages, Plans says Free; Manage Account, Billing shows no paid subscription. |
-| Speed and average compute | **After deploy.** The Worker reports each call's time and Neurons, and `GET /usage` gives today's averages. Estimate: about 13 Neurons a question, so 6,000 a day is about 450 questions. |
+| Speed and average compute | **After your key.** The Ask screen's **Test the AI service** button runs about 17 calls on sample data and shows answer time, Neurons, the key check and the per-minute limit. The Worker reports each call's time and Neurons, and `GET /usage` gives today's averages. Estimate: about 13 Neurons a question, so 6,000 a day is about 450 questions. |
 
 ## V3 additions (Jan 2)
 - "What should I do first today?" ranks open tasks with the reason for each. It reads only and moves nothing.
 - Search: "find bank", "search for lunch" looks through task titles and notes and, where allowed, projects, learning and spending names. Never health fields or day notes.
 - Yearly summaries: "Summarize last year", "How did this year go?", plus This year and Last year in the period picker.
+
+## V5 additions (Jan 2, later)
+- Builder: "On which days" (every day, not on long days, only on long days) and **Try it now**, which shows what would happen and changes nothing.
+- Each automation shows when it runs next.
+- Daily briefing: day type, tasks today and past due, main priority, the first steps in order, money left per day, countdown, an open check-in. Shorter on long days.
+- Approval queue: tick which changes to make; the rest are noted as left out by you.
+- History: filters and **Undo the last 24 hours** (newest first, never deletes).
+- **Pause for 24 hours**, back on by itself.
+- Offline and two devices: the same automation and slot always make the same run and task, so two devices that both ran it offline sync to one record.
+- Tests: 17 rule checks.
+
+## V6 Life Simulation (first prototype, Jan 2)
+- **What if** screen (`#/sim`): spend more or less per day, extra income, a monthly amount to savings, a one-off cost, 3 to 12 months ahead, compared with no changes.
+- Built on the Money screen's own forecast (a test checks they match), with a range from your slowest to fastest recent month, and savings goals worked out at the chosen pace.
+- Reads only; every result says it's a projection, not advice. Design notes: `docs/v6/architecture.md`.
+- Tests: 11 rule checks, 1 screen check.
 
 ## V5 Personal Agent (prototype, Jan 2)
 Built on its own branch, on sample data only. Nothing here sends, pays or contacts anyone.
@@ -103,7 +120,7 @@ Each step is free. None is needed for the live app to keep working. I've done ev
 
 **Previews (to review V2–V4 on a phone)**
 1. ~~Cloudflare Pages project~~ **Done Jan 2.** Connected through the Cloudflare connector; previews are live (links above).
-2. *(Optional, for V3's AI answers)* **Workers AI Worker** on your Cloudflare free plan: being deployed through the connector. Then your one step: add the secret `PREVIEW_KEY` (24+ characters you make up and keep) to the Worker, and paste the same key into the preview's Ask settings. Don't add a payment method, so the free limit stays a hard stop.
+2. *(Optional, for V3's AI answers)* **Your dedicated AI key.** The Worker is deployed. Make up a key used only for this (24+ characters, not your backup key, Supabase keys or Cloudflare login), add it to the Worker as the secret `PREVIEW_KEY`, paste it into the V3 preview's Ask settings, then tap Test the AI service. Also check billing: Workers & Pages, Plans says Free, and Billing shows no paid subscription. Don't add a payment method, so the free limit stays a hard stop.
 
 **V2 account features (each needs your yes before I'd touch production)**
 3. **Deploy the new reminder function** (`push/index.ts` → `l27-push`), then turn on `pushV2` in `config.js`. Optional: set `L27_CRON_SECRET` and the matching header in the nightly job.
