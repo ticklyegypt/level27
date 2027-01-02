@@ -15,14 +15,14 @@ function shell(html) {
   document.getElementById('main').innerHTML = '<section class="card" style="max-width:480px;margin:48px auto">'+html+'</section>';
 }
 function login(message='', email='') {
-  shell('<h1>Sign in to Level 27</h1><p class="mute sm">Use the email from your existing account. If the password has changed, request a secure email sign-in instead.</p><form id="account-form" class="col" style="margin-top:16px"><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="username" required value="'+esc(email)+'"></label><label class="field"><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label><button class="btn pri block">Sign in</button><button type="button" id="email-login" class="btn block">Email me a sign-in link</button><button type="button" id="link-login" class="btn block">Use a signed-in device</button><p class="sm err" role="alert">'+esc(message)+'</p></form><a class="btn ghost block" href="./#demo">Open isolated demo</a>');
+  shell('<h1>Sign in to Level 27</h1><p class="mute sm">Use the email from your existing account. If the password has changed, request a secure email sign-in instead.</p><form id="account-form" class="col" style="margin-top:16px"><label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="username" required value="'+esc(email)+'"></label><label class="field"><span>Password</span><input class="input" type="password" name="password" autocomplete="current-password" required></label><button class="btn pri block">Sign in</button><button type="button" id="email-login" class="btn block">Email me a sign-in link</button>'+(linkOn()?'<button type="button" id="link-login" class="btn block">Use a signed-in device</button>':'')+'<p class="sm err" role="alert">'+esc(message)+'</p></form><a class="btn ghost block" href="./#demo">Open isolated demo</a>');
   const f=document.getElementById('account-form');
   f.onsubmit = async e => {
     e.preventDefault(); const address=f.elements.email.value.trim(); const buttons=[...f.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
     try {const {data,error}=await sb.auth.signInWithPassword({email:address,password:f.elements.password.value}); if(error) throw error; await start(data.session);}
     catch(e){ login(e.message || 'Could not sign in.',address);}
   };
-  f.querySelector('#link-login').onclick=()=>linkScreen(email);
+  const lb=f.querySelector('#link-login'); if(lb) lb.onclick=()=>linkScreen(email);
   f.querySelector('#email-login').onclick=async()=>{
     const field=f.elements.email; if(!field.reportValidity())return;
     const address=field.value.trim(); const buttons=[...f.querySelectorAll('button')]; buttons.forEach(b=>b.disabled=true);
@@ -34,7 +34,10 @@ function login(message='', email='') {
     } catch(e){login(e.message||'Could not send the email. Try again later.',address);}
   };
 }
+// Device linking stays hidden until its database part and server function are in place and checked (config linkV2).
+export const linkOn=()=>!!(typeof window!=='undefined'&&window.L27_CONFIG?.linkV2);
 async function linkScreen(email=''){
+  if(!linkOn()) return login('',email);
   const link=await import('./link.js');
   shell('<h1>Use a signed-in device</h1><p class="mute sm">Getting a code…</p>');
   let req; try { req=await link.requestCode(sb); } catch(e) { return login(e.message,email); }

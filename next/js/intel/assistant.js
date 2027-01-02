@@ -115,7 +115,7 @@ export function createAssistant({ getState, today, provider = localRules, settin
     const done = (response, state, source, problems = []) => { const out = { response, bundle: local.bundle, intent: local.intent, period: local.period, meta: { state, source, problems, revision: rev, stale: !!hit } }; if (state === 'ok' || state === 'fallback') cache.set(key, { rev, out }); return out; };
     const note = (w) => ({ ...local.response, warnings: [...local.response.warnings, w] });
     // The engine alone: local-only mode, no provider, a refused or unsupported question, or nothing to reword.
-    if (settings.localOnly || provider.id === 'local' || !provider.complete || ['medical', 'transaction', 'unsupported'].includes(local.intent)) return done(local.response, 'ok', 'local');
+    if (settings.localOnly || provider.id === 'local' || !provider.complete || ['medical', 'transaction', 'unsupported', 'wallets'].includes(local.intent)) return done(local.response, 'ok', 'local'); // wallet figures never leave the device
     if (restsOnImported(S, local.bundle)) return done(note('This uses rows from a bank statement you imported, which stay on this device, so this is the built-in answer.'), 'ok', 'local');
     if (!provider.available()) return done(note('The AI service is not available, so this is the built-in answer.'), 'unavailable', 'local');
     const used = +(store.get(countKey()) || 0);

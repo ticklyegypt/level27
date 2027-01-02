@@ -39,7 +39,7 @@ test('accuracy: for every suggested question the AI answer passes the checks and
   for (const q of SUGGESTED) {
     const local = answer(S, { query: q }, T), out = await a.ask({ query: q });
     if (['medical', 'transaction', 'unsupported'].includes(local.intent)) { assert.equal(out.meta.source, 'local', q); continue; }
-    assert.equal(out.meta.state, 'ok', q); assert.equal(out.meta.source, 'endpoint', q);
+    assert.equal(out.meta.state, 'ok', q); assert.equal(out.meta.source, out.intent === 'wallets' ? 'local' : 'endpoint', q); // wallet figures never leave the device
     assert.ok(nums(out.response.answer).every(n => nums(local.response.answer).includes(n)), q + ' -> ' + out.response.answer);
     assert.deepEqual(out.response.draft_actions, local.response.draft_actions, 'drafts always come from the built-in engine');
   }

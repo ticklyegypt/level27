@@ -1,0 +1,8 @@
+Live run on project dzqomqvycernyvigxost, Jan 2 2027 (Cairo)
+Step 0 snapshot (14:25): records 16 · d99e0d5d314f919e | accounts 1 · ab4be1ec221f5d9c | access rules 14 · 22e5a3d5dc459ed0 | jobs l27-backup-nightly 30 0 * * * on, l27-history-tidy 0 1 * * 6 on, l27-reminders */5 * * * * on | backups 4 | ops 34 · conflicts 0 | reminder devices 1
+Step 1 backup: f69f9ee8-429f-476a-8b35-f248abad8adc made 14:25 Cairo; 4/4 ok (16 records, 16 identical, fingerprint 4cc07d8a70d7… matches)
+First step 2 attempt timed out on Supabase confirmation; pre-retry check (14:36): 0 link tables, 0 link functions, no v2-link; records unchanged; backup re-verified 4/4 ok.
+Step 2 retry: "Link step 2 saved", records 16
+Step 3 check: 7/7 ok (RLS on both tables; 0 rules; 0 direct grants; anon = request only; authenticated = approve only; version log v2-part-a, v2-part-b, v2-link; records 16)
+Step 4 snapshot: identical to step 0 on every line; backups 5 (+1).
+l27-link HTTP check (redeem 400 / unknown 200 pending): not run yet.
