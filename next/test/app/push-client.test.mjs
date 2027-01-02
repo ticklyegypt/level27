@@ -34,3 +34,15 @@ test('service down: nothing is saved', async () => { const e = setup({ vapidOk: 
 test('turning off removes only this device', async () => { const e = setup(); await push.turnOn({ sb: e.sb, userId: 'u1', cfg: e.cfg, fetchImpl: e.fetchImpl }); e.rows.length = 0;
   const o = await push.turnOff({ sb: e.sb, userId: 'u1' }); assert.equal(o.ok, true); assert.deepEqual(e.rows, [['delete', 'l27_push_subs', 'u1', 'new']]); assert.equal(await push.pushStatus(), 'off'); });
 test('status: blocked when the browser blocks it', async () => { setup({ permission: 'denied' }); assert.equal(await push.pushStatus(), 'blocked'); });
+
+test("today's reminders asks the service with your sign-in and sends nothing else", async () => {
+  const { todayPreview } = await import('../../js/core/push.js?preview');
+  const seen = [];
+  const sb = { auth: { getSession: async () => ({ data: { session: { access_token: 'T' } } }) } };
+  const fetchImpl = async (u, o) => { seen.push([u, o.headers.Authorization, JSON.parse(o.body).action]); return { ok: true, json: async () => ({ ok: true, date: '2027-01-22', devices: 1, reminders: [{ at: '9:30 PM', body: 'x' }] }) }; };
+  const out = await todayPreview({ sb, cfg: { url: 'https://p.supabase.co', key: 'anon' }, fetchImpl });
+  assert.equal(out.reminders.length, 1);
+  assert.deepEqual(seen, [['https://p.supabase.co/functions/v1/l27-push', 'Bearer T', 'preview']]);
+  const none = await todayPreview({ sb: { auth: { getSession: async () => ({ data: {} }) } }, cfg: { url: 'u', key: 'k' }, fetchImpl });
+  assert.match(none.error, /Sign in again/); assert.equal(seen.length, 1);
+});
