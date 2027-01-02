@@ -136,6 +136,7 @@ test('open tasks print as empty boxes today and tomorrow; only a past day marks 
   const S = S0();
   const today = dailyBook(S, T, T, { pages: ['review'] }).html, past = dailyBook(S, '2026-12-30', T, { pages: ['review', 'execution'] }).html;
   assert.doesNotMatch(today, /cb-box off/, 'today shows no "not done" marks');
+  assert.doesNotMatch(dailyBook(S, T, T, { pages: ['faith', 'command', 'execution'] }).html, /cb-box off/, 'prayers not yet prayed today are blank boxes');
   assert.doesNotMatch(dailyBook(S, '2027-01-03', T).html, /cb-box off/, 'tomorrow shows no "not done" marks');
   assert.match(past, /cb-box off|cb-box on|No tasks planned/);
 });

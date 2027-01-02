@@ -64,8 +64,8 @@ export function dayMoney(S, T, today) {
 
 export function dayFaith(S, T, today) {
   const p = prayerTimes(S.settings?.city, T), d = S.days?.[T], w = whenOf(T, today);
-  return { times: PRAYERS.map(k => ({ name: k, at: p[k], done: w === 'future' || !d ? null : (d.prayers || []).includes(k) })),
-    habits: Object.entries(S.settings?.habits || {}).map(([k, name]) => ({ name, value: w === 'future' ? null : d?.habits?.[k] ?? null })),
+  return { times: PRAYERS.map(k => ({ name: k, at: p[k], done: w === 'future' || !d ? null : (d.prayers || []).includes(k) ? true : w === 'past' ? false : null })), // today: not yet is a blank box
+    habits: Object.entries(S.settings?.habits || {}).map(([k, name]) => ({ name, value: w === 'future' ? null : d?.habits?.[k] === 'no' && w === 'today' ? null : d?.habits?.[k] ?? null })),
     water: w === 'future' ? null : d?.water ?? null, waterGoal: S.settings?.waterGoal || 8,
     sleep: w === 'future' ? null : d?.sleep ?? null, steps: w === 'future' ? null : d?.steps ?? null,
     workout: w === 'future' ? null : d?.workout || null, trainDay: (S.settings?.trainDays || []).includes(dow(T)) };
