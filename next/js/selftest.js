@@ -16,7 +16,8 @@ export async function runInteractionTests(frame, log) {
   const ok = (c, m) => { if (!c) throw new Error(m || 'check failed'); };
   const otherKeys = () => Object.keys(w.localStorage).filter(k => !k.startsWith(KEY)).sort().map(k => k + '=' + w.localStorage.getItem(k)).join('|');
   const before = otherKeys();
-  await booted(); await H().setNet('online'); await H().reset(); w.location.hash = '#/today'; await wait(600);
+  // A fixed Friday at noon in Cairo: a work day with the Friday check-in open, the 1st of a month.
+  H().pinClock?.(Date.parse('2027-01-01T10:00:00Z')); await booted(); await H().setNet('online'); await H().reset(); w.location.hash = '#/today'; await wait(600);
   const mm = () => w.__mm; // not used; money checks read the page
   const xp = (d, a) => (data().days[d]?.xp?.[a] || 0);
 
@@ -27,8 +28,7 @@ export async function runInteractionTests(frame, log) {
   await test('Water: tapping the 6th glass sets 6, tapping it again sets 5', async () => {
     await click('[data-act=water][data-n="6"]'); ok(data().days[T()].water === 6, 'water ' + data().days[T()].water); await click('[data-act=water][data-n="6"]'); ok(data().days[T()].water === 5); });
   await test('Prayer: marking Asr adds it and 4 Faith XP', async () => { const x0 = xp(T(), 'faith'); await click('[data-act=pray][data-k=Asr]'); ok(data().days[T()].prayers.includes('Asr') && xp(T(), 'faith') === x0 + 4); });
-  await test('Pod log saves the reading and gives no XP', async () => { const xs = JSON.stringify(data().days[T()].xp); fill('#podv', '3000'); await submit('[data-form=pod]'); ok(data().days[T()].pod === 3000, 'not saved'); ok(JSON.stringify(data().days[T()].xp) === xs, 'XP changed'); });
-  await test('Pod log refuses text that is not a number', async () => { fill('#podv', 'abc'); await submit('[data-form=pod]'); ok(data().days[T()].pod === 3000); });
+  await test('Pod readings stay stored, and Today shows no pod screen', async () => { await go('#/today'); ok(!$('#podv') && !$('[data-form=pod]'), 'pod screen shown'); ok(Object.values(data().days).some(d => Number.isFinite(d.pod)), 'stored readings lost'); });
   await test('Task form: an empty title shows an error and adds nothing', async () => { const n = Object.keys(data().tasks).length; await click('[data-act=add-task]'); await submit('#tf'); ok(!$('#tf-err').hidden, 'no error shown'); ok(Object.keys(data().tasks).length === n, 'task added'); await click('.sheet [data-close]'); });
   await test('Task form: a new task lands on today', async () => { await click('[data-act=add-task]'); fill('#tf [name=title]', 'Test task from the layout test'); await submit('#tf'); const t = Object.values(data().tasks).find(x => x.title === 'Test task from the layout test'); ok(t && t.date === T(), 'not on today'); });
   await test('Quick capture goes to the Inbox with no day', async () => { await click('#fab'); fill('#qa-t', 'Captured idea'); await submit('#qa'); const t = Object.values(data().tasks).find(x => x.title === 'Captured idea'); ok(t && t.date === null); });
@@ -126,9 +126,9 @@ export async function runInteractionTests(frame, log) {
     ok($('[data-go=rest]'), 'no rest choice'); await click('[data-go=rest]'); ok(xp(T(), 'body') === x0 + 10 && data().training.moved && data().days[T()].ready?.rested, 'rest not thanked or not moved');
     await click('[data-act=start]'); await chk('[data-sym="1"]'); await click('[data-go=sign]'); ok(data().training.paused && xp(T(), 'body') === x0 + 10, 'not paused, or thanked twice'); });
   await H().reset(); await reopen(); await H().setNet('online');
-  await test('Watch entry refuses 30 hours of sleep', async () => { await click('[data-act=watch]'); fill('#wf [name=sleep]', '30'); await submit('#wf'); ok(!$('#wf .err').hidden); await click('.sheet [data-close]'); });
+  await test('Morning check-in refuses 30 hours of sleep', async () => { await click('[data-act=watch]'); fill('#morning-form [name=sleep]', '30'); await submit('#morning-form'); ok(!$('#morning-form .err').hidden); await click('.sheet [data-close]'); });
   await test('Countdown: a start date after the last day is refused, extra time is kept on save', async () => { await go('#/you'); const ex = data().settings.countdown.extra.length; await click('[data-act=countdown]'); const d = $('#cdf [name=date]').value; fill('#cdf [name=from]', d); await submit('#cdf'); ok(!$('#cd-err').hidden, 'no error'); fill('#cdf [name=from]', '2026-04-27'); await submit('#cdf'); ok(data().settings.countdown.extra.length === ex && data().settings.countdown.from === '2026-04-27'); });
-  await test('Evening check-in: 7 steps, marks the day checked and gives 15 Mind XP once', async () => { await go('#/today'); const x0 = xp(T(), 'mind'), was = !!data().days[T()].checked; await click('[data-act=checkin]'); for (let i = 0; i < 7; i++) await click('#ci-next'); await wait(300); ok(data().days[T()].checked && xp(T(), 'mind') === x0 + (was ? 0 : 15)); ok(/Check-in done/.test($('#sheets').textContent) && /%/.test($('#sheets').textContent), 'no summary'); await click('.sheet [data-close]'); });
+  await test('Evening check-in: 6 steps, marks the day checked and gives 15 Mind XP once', async () => { await go('#/today'); const x0 = xp(T(), 'mind'), was = !!data().days[T()].checked; await click('[data-act=checkin]'); for (let i = 0; i < 6; i++) await click('#ci-next'); await wait(300); ok(data().days[T()].checked && xp(T(), 'mind') === x0 + (was ? 0 : 15)); ok(/Check-in done/.test($('#sheets').textContent) && /%/.test($('#sheets').textContent), 'no summary'); await click('.sheet [data-close]'); });
   // Phase 4: Today and Plan
   await test('Today: a task becomes a secondary priority from its menu, and changing priorities deletes nothing', async () => { await go('#/today'); const n0 = Object.keys(data().tasks).length, id = 't2';
     const b = $(`[data-act=task-menu][data-id="${id}"]`); ok(b, 'no menu for the task'); await click(b); await click('[data-m=second]'); ok(data().tasks[id].second, 'not secondary'); ok(/Secondary|chip" style="margin-inline-end:6px">1/.test($('#main').textContent) || $$('[data-act=tick][data-id="t2"]').length, 'not shown'); ok(Object.keys(data().tasks).length === n0); });
@@ -171,6 +171,6 @@ export async function runInteractionTests(frame, log) {
       if ($$('[tabindex]').some(e => +e.getAttribute('tabindex') > 0)) bad.push(h + ' tab order changed'); }
     ok(!bad.length, bad.slice(0, 3).join(', ')); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
-  await H().setNet('online'); await H().reset();
+  await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;
 }

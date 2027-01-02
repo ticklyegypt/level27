@@ -35,11 +35,30 @@ export function profileSheet() {
       update(st => Object.assign(st.settings, { name: f.name.value.trim() || 'You', city: f.city.value, longLabel: f.longLabel.value.trim() || 'Long day', workName: f.workName.value.trim() || 'Work', longDays: all('long'), trainDays: all('train'), waterGoal: Math.max(1, Math.min(20, +f.water.value || 8)) })); closeSheet(true); toast('Saved'); }; } });
 }
 const REM = [['check', 'Evening check-in', true], ['review', 'Friday check-in', true], ['prayers', 'Prayer times', false], ['month', 'New month: set your money', true], ['payments', 'Payments due', true], ['ice', 'Ice box: wait is over', true], ['goals', 'Savings goals', true], ['career', 'Career step', true]];
+const remForm = r => `<form id="rf">${REM.map(([k, l, t]) => `<div class="item"><input type="checkbox" class="switch" name="${k}" ${(typeof r[k] === 'boolean' ? r[k] : r[k]?.on) ? 'checked' : ''} aria-label="${esc(l)}"><div class="grow t">${esc(l)}</div>${t ? `<input class="input" type="time" name="${k}-at" value="${esc(r[k]?.at || '')}" aria-label="${esc(l)} time" style="max-width:130px">` : '<span class="mute xs">At each prayer</span>'}</div>`).join('')}</form>`;
+const saveRem = f => update(st => { for (const [k, , t] of REM) st.settings.reminders[k] = { ...(typeof st.settings.reminders[k] === 'object' ? st.settings.reminders[k] : {}), on: f[k].checked, ...(t && f[k + '-at'].value ? { at: f[k + '-at'].value } : {}) }; });
+/** Account: this device's notifications (turn on, test, turn off), then the reminder list. The list becomes editable
+ *  once the updated reminder service is in place (config pushV2), because the old one reads only on/off. */
+async function liveReminders() {
+  const push = await import('../core/push.js'), acc = await import('../core/account.js'), sb = acc.client(), userId = acc.currentAccount()?.id;
+  const r = state().settings.reminders || {}, editable = !!window.L27_CONFIG?.pushV2;
+  const word = { unsupported: 'This browser can\u2019t show notifications.', blocked: 'Blocked in this browser\u2019s site settings.', off: 'Off on this device.', on: 'On for this device.' };
+  const st = await push.pushStatus(), devices = await push.listDevices({ sb });
+  const list = editable ? remForm(r) : REM.map(([k, l]) => `<div class="kv"><span>${esc(l)}</span><b>${(typeof r[k] === 'boolean' ? r[k] : r[k]?.on) !== false ? 'On' : 'Off'}</b></div>`).join('') + '<p class="note">Times and on or off become editable here once the updated reminder service is in place.</p>';
+  openSheet({ title: 'Reminders', wide: true, body: `<section class="card flat"><b>Notifications on this device</b><p class="sm" id="pn-st">${esc(word[st])}</p><div class="row">${st === 'on' ? '<button class="btn" id="pn-test">Send a test</button>' + (editable ? '<button class="btn" id="pn-today">Today\u2019s reminders</button>' : '') + '<button class="btn ghost" id="pn-off">Turn off here</button>' : st === 'off' ? '<button class="btn pri" id="pn-on">Turn on here</button>' : ''}</div><p class="xs mute">${devices.length ? `${devices.length} device${devices.length === 1 ? '' : 's'} get reminders: ${devices.map(d => esc(d.device || 'device')).join(', ')}.` : 'No device gets reminders yet.'}</p></section>${list}`,
+    foot: editable ? '<button class="btn ghost" data-close>Cancel</button><button class="btn pri grow" form="rf">Save</button>' : '<button class="btn pri block" data-close>Done</button>',
+    init: el => {
+      const say = t => { el.querySelector('#pn-st').textContent = t; };
+      const btn = (id, fn) => { const b = el.querySelector(id); if (b) b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { say(e.message || 'Something went wrong.'); } b.disabled = false; }; };
+      btn('#pn-on', async () => { const o = await push.turnOn({ sb, userId }); if (!o.ok) return say(o.why); closeSheet(true); toast(o.test?.sent ? 'Notifications are on. A test is on its way.' : 'Notifications are on.'); });
+      btn('#pn-test', async () => { const o = await push.sendTest({ sb }); say(o.error || `Test sent to ${o.sent} of ${o.devices} device${o.devices === 1 ? '' : 's'}.`); });
+      btn('#pn-today', async () => { const o = await push.todayPreview({ sb }); if (o.error) return say(o.error); say(o.reminders.length ? `Today: ${o.reminders.map(x => `${x.at}, ${x.body}`).join(' · ')}` : 'No reminders are due today.'); });
+      btn('#pn-off', async () => { const o = await push.turnOff({ sb, userId }); if (!o.ok) return say(o.why); closeSheet(true); toast('Notifications are off on this device.'); });
+      const f = el.querySelector('#rf'); if (f) f.onsubmit = e => { e.preventDefault(); saveRem(e.target); closeSheet(true); toast('Reminders saved'); };
+    } });
+}
 export function remindersSheet() {
-  if (isLive()) {
-    const r=state().settings.reminders || {};
-    openSheet({ title:'Reminders', body:'<p class="sm">The existing reminder service is still active. Changes to notification schedules are paused until the updated server is verified.</p>'+REM.slice(0,4).map(([k,l])=>'<div class="kv"><span>'+esc(l)+'</span><b>'+((typeof r[k]==='boolean'?r[k]:r[k]?.on)!==false?'On':'Off')+'</b></div>').join(''),foot:'<button class="btn pri block" data-close>Done</button>' }); return;
-  }
+  if (isLive()) { liveReminders().catch(e => toast(e.message || 'Reminders could not open.')); return; }
   const r = state().settings.reminders || {};
   openSheet({ title: 'Reminders', body: `<form id="rf">${REM.map(([k, l, t]) => `<div class="item"><input type="checkbox" class="switch" name="${k}" ${(typeof r[k] === 'boolean' ? r[k] : r[k]?.on) ? 'checked' : ''} aria-label="${esc(l)}"><div class="grow t">${esc(l)}</div>${t ? `<input class="input" type="time" name="${k}-at" value="${esc(r[k]?.at || '10:00')}" aria-label="${esc(l)} time" style="width:120px">` : '<span class="mute xs">At each prayer</span>'}</div>`).join('')}</form><p class="note">In this preview nothing is sent. V2 keeps your reminders working from the same server as today.</p>`, foot: '<button class="btn pri block" form="rf">Save</button>',
     init: el => { el.querySelector('#rf').onsubmit = e => { e.preventDefault(); const f = e.target; update(st => { for (const [k, , t] of REM) st.settings.reminders[k] = { ...st.settings.reminders[k], on: f[k].checked, ...(t ? { at: f[k + '-at'].value } : {}) }; }); closeSheet(true); toast('Reminders saved'); }; } });

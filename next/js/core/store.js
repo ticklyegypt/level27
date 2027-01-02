@@ -1,3 +1,4 @@
+import { pinClock } from './time.js';
 // The preview's data store, on the V2 sync engine.
 // Every record is kept in this browser's IndexedDB ('l27v2-demo') and every change goes through the engine's outbox,
 // so it survives closing the app, is sent once, and a change made on two devices is merged or kept for review.
@@ -156,9 +157,12 @@ export async function resetDemo() {
   await chain.catch(() => {}); eng?.stop(); eng = null; db?.close(); srv?.close?.(); bc?.close(); clearInterval(pullTimer);
   for (const n of [prefix, prefix + '-server']) await new Promise(r => { const q = I.deleteDatabase(n); q.onsuccess = q.onerror = q.onblocked = () => r(); });
   ls()?.removeItem(OLD_KEY); S = null; chain = Promise.resolve(); sync.conflict = null;
+  // Screens that keep sample state of their own (previews of later versions) keep it under this prefix, so a reset clears it too.
+  try { const l = ls(); if (l) for (const k of Object.keys(l)) if (k.startsWith(OLD_KEY + ':')) l.removeItem(k); } catch { /* storage off */ }
+  try { globalThis.dispatchEvent?.(new Event('l27-demo-reset')); } catch { /* no events here */ }
   await boot({ ...opts, start: undefined });
 }
 // For the layout test page: the same preview, demo data only.
-export const testHooks = () => ({ sync, setNet, settle, pending, exportDemo, restorePreview, restoreSelected, makeConflict, conflictList, reset: resetDemo, otherDeviceChange, ready, data: () => clone(state()) });
+export const testHooks = () => ({ pinClock, sync, setNet, settle, pending, exportDemo, restorePreview, restoreSelected, makeConflict, conflictList, reset: resetDemo, otherDeviceChange, ready, data: () => clone(state()) });
 /** Close the store (used by the tests to act out closing and reopening the app). */
 export async function close() { await chain.catch(() => {}); await settle().catch(() => {}); eng?.stop(); eng = null; db?.close(); srv?.close?.(); bc?.close(); clearInterval(pullTimer); S = null; chain = Promise.resolve(); sync.conflict = null; sync.ready = false; }

@@ -1,6 +1,8 @@
 // Today and Plan, tested without a browser: the logic through the real store (fake IndexedDB), and every screen
 // rendered to HTML on the sample data to check it builds and shows what the V2 spec asks for.
 import { IDBFactory } from 'fake-indexeddb';
+// A fixed Friday at noon in Cairo, so the checks don't depend on the day they run (see pinClock in js/core/time.js).
+globalThis.sessionStorage = { getItem: k => k === 'l27-test-clock' ? String(Date.parse('2027-01-01T10:00:00Z')) : null, setItem() {}, removeItem() {} };
 globalThis.addEventListener = () => {}; globalThis.location = { hash: '#/today' };
 globalThis.document = { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } };
 const st = await import('../../js/core/store.js');
