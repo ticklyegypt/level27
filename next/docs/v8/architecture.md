@@ -34,7 +34,7 @@ with that part's own settings.
 ## Server pieces and their state today
 | Piece | State | Before V8 can use it |
 |---|---|---|
-| `l27-push` | live, V1 rules | V2 release step 2 |
+| `l27-push` | live, v4 (Jan 2: V2 settings, task rules, retry when no device took a reminder, delivery times) | the receipt change on claude/push-receipt waits for your yes |
 | `l27-link` | deployed Jan 2, unused | `v2-link` tables (waiting for your yes), then linkV2 after a phone test |
 | `level27-ai` Worker | live for previews only | add the live origin, `SUPABASE_URL` and your user id (`ALLOWED_USER_ID`); your yes |
 | `l27-calendar` | written, not deployed | Google Cloud project in Personal mode, secrets, `l27_connections` table; your yes at each step |
@@ -44,12 +44,13 @@ with that part's own settings.
 ## Gates (each must pass before its flag can be offered in the account)
 | Gate | V3 | V4 | V5 | V6 | V7 |
 |---|---|---|---|---|---|
-| Rule checks on made-up data | 55 pass | 22 pass | 17 pass | 14 pass | 6 pass |
+| Rule checks on made-up data | 61 pass | 22 pass | 20 pass | 14 pass | 6 pass |
 | V5 + V6 + V7 together | — | — | 5 pass | 5 pass | 5 pass |
 | Real browser, every screen at 5 widths | pass | pass | pass | pass | pass |
-| V2 live in the account | no | no | no | no | no |
+| Can be switched off, records kept (You > Features) | pass | pass | pass | pass | pass |
+| V2 live in the account | yes (Jan 2) | yes | yes | yes | yes |
 | Tried on your phone for a week | no | no | no | no | no |
-| Tried on a copy of your real records, on your device only | no | no | no | no | no |
+| Tried on a copy of your real records, on your device only | not yet (private trial ready) | not yet | not yet | not yet | not yet |
 | Connection verified on your devices | — | no | — | — | — |
 
 ## Private trial (built Jan 2 evening)
@@ -60,7 +61,7 @@ and the page refuses any request to another site. A banner stays on every screen
 Nothing of it reaches your account. Using it needs your own backup file, so it's your choice when to try it.
 
 ## Order proposed
-1. V2 release (4 steps, in progress), then a week of use.
+1. V2 release: done Jan 2 (V2.1, notification recovery). Now a week of use.
 2. V3 in the account, built-in answers only; then the AI service through your sign-in, after the Worker change.
 3. V4 statement import (already in V2's Money) and Calendar read-only; Drive backups; Health Connect only if Mi Fitness writes to it.
 4. V5 automations, reminders and briefings only at first; task changes later.
