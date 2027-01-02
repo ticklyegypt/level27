@@ -1,3 +1,4 @@
+import { featureOn } from '../core/features.js';
 // Today: the command center. It answers what day it is, what matters most, what's left, how it's going and what's next.
 import { state, update } from '../core/store.js';
 import { today, minsNow, niceDate, shortDate, addDays, dow, monthKey, lastN, hm, isoWeek, monthName, DOW3, diffDays } from '../core/time.js';
@@ -125,7 +126,7 @@ function banners(S, T) {
   return h;
 }
 
-const askEntry = () => typeof document !== 'undefined' && document.body?.dataset?.mode === 'account' ? '' : `<a class="btn ghost" href="#/intel" data-v3="entry">${icon('spark')} Ask Level 27 <span class="chip info">V3 preview</span></a>`;
+const askEntry = () => !featureOn('ask', { settings: (() => { try { return state().settings; } catch { return {}; } })(), account: typeof document !== 'undefined' && document.body?.dataset?.mode === 'account' }) ? '' : `<a class="btn ghost" href="#/intel" data-v3="entry">${icon('spark')} Ask Level 27 <span class="chip info">V3 preview</span></a>`;
 export function render(S) {
   const T = today();
   const b = banners(S, T), ask = askEntry();

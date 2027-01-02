@@ -71,3 +71,15 @@ export function remindersSheet() {
   openSheet({ title: 'Reminders', body: `<form id="rf">${REM.map(([k, l, t]) => `<div class="item"><input type="checkbox" class="switch" name="${k}" ${(typeof r[k] === 'boolean' ? r[k] : r[k]?.on) ? 'checked' : ''} aria-label="${esc(l)}"><div class="grow t">${esc(l)}</div>${t ? `<input class="input" type="time" name="${k}-at" value="${esc(r[k]?.at || '10:00')}" aria-label="${esc(l)} time" style="width:120px">` : '<span class="mute xs">At each prayer</span>'}</div>`).join('')}</form><p class="note">In this preview nothing is sent. V2 keeps your reminders working from the same server as today.</p>`, foot: '<button class="btn pri block" form="rf">Save</button>',
     init: el => { el.querySelector('#rf').onsubmit = e => { e.preventDefault(); const f = e.target; update(st => { for (const [k, , t] of REM) st.settings.reminders[k] = { ...st.settings.reminders[k], on: f[k].checked, ...(t ? { at: f[k + '-at'].value } : {}) }; }); closeSheet(true); toast('Reminders saved'); }; } });
 }
+/** V8 switches. In the account they stay off and can't be changed until each part passes its checks on your devices. */
+export async function featuresSheet() {
+  const { FEATURES, featureOn, gateOpen } = await import('../core/features.js');
+  const S = state(), account = isLive();
+  const row = f => { const allowed = !account || gateOpen(f.key), on = featureOn(f.key, { settings: S.settings, account });
+    return `<div class="item"><input type="checkbox" class="switch" name="${f.key}" ${on ? 'checked' : ''} ${allowed ? '' : 'disabled'} aria-label="${esc(f.name)}"><div class="grow"><div class="t">${esc(f.name)} <span class="chip">${esc(f.version)}</span></div><div class="meta">${esc(allowed ? f.about : 'Not in your account yet: it comes after its checks pass on your own devices.')}</div></div></div>`; };
+  openSheet({ title: 'Features', body: `<form id="ff">${FEATURES.map(row).join('')}<p class="note">Switching a part off hides it and stops it. Nothing it saved is removed, and it comes back when you switch it on.</p></form>`,
+    foot: '<button class="btn ghost" data-close>Cancel</button><button class="btn pri grow" form="ff">Save</button>',
+    init: el => { el.querySelector('#ff').onsubmit = e => { e.preventDefault(); const f = e.target;
+      update(st => { st.settings.features = { ...(st.settings.features || {}) }; for (const x of FEATURES) if (!f[x.key].disabled) st.settings.features[x.key] = f[x.key].checked; });
+      closeSheet(true); toast('Features saved'); }; } });
+}

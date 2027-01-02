@@ -22,9 +22,14 @@ No code for V8 touches your account until V2 is live and each gate below is met.
 | What-ifs | V6 | Read-only simulations; a what-if can only hand a draft to the V5 builder |
 | Fit it to me | V7 | Proposals from your own records; applied on confirm; undo only while values are as set |
 
-## Flags (settings.features, all off by default)
-`ask` (V3), `aiService` (V3 with Workers AI), `calendar`, `driveBackup`, `healthFile` (V4), `agent` (V5), `whatIf` (V6),
-`adapt` (V7). Switching a flag off hides its screens and stops its runs; its records stay and come back when it is on.
+## Switches (settings.features), built Jan 2 evening
+`ask` (V3), `connections` (V4), `agent` (V5), `whatIf` (V6), `adapt` (V7), in `js/core/features.js`, with a
+Features sheet in You. Switching one off hides its screen and its entry button and stops its runs; its records stay
+and come back when it is on. In the demo they start on so each part can be tried on sample data. In the account every
+switch is off and can't be changed until the release config opens that part's gate (`features: { ask: true }` in
+config.js) after its checks pass on your devices. Today's config opens none, and a test fails the build if it does.
+Sub-switches inside a part (Workers AI for `ask`; calendar, Drive backups and Health file for `connections`) stay
+with that part's own settings.
 
 ## Server pieces and their state today
 | Piece | State | Before V8 can use it |
