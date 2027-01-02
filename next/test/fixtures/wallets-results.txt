@@ -1,0 +1,140 @@
+Wallets and reconciliation tests, 106 checks, 106 as expected. Made-up records, Cairo time.
+
+
+1. Your example, with made-up amounts
+  ok   total at the start                                              expected 3250  actual 3250
+  ok   InstaPay after Uber                                             expected 1175  actual 1175
+  ok   cash at home after the transfer                                 expected 1700  actual 1700
+  ok   expected cash with me                                           expected 300  actual 300
+  ok   actual cash with me                                             expected 240  actual 240
+  ok   unexplained cash spending                                       expected -60  actual -60
+  ok   actual combined remaining                                       expected 3115  actual 3115
+  ok   spending before explaining                                      expected 75  actual 75
+  ok   transfers never count as spending                               expected 75  actual 75
+  ok   total spending after explaining                                 expected 135  actual 135
+  ok   total transfers                                                 expected 300  actual 300
+  ok   remaining money after explaining                                expected 3115  actual 3115
+  ok   cash with me is still 240, not 180                              expected 240  actual 240
+  ok   pending reconciliation                                          expected 0  actual 0
+  ok   the two parts are on Jan 3, before the check                    expected ["2027-01-03","2027-01-03"]  actual ["2027-01-03","2027-01-03"]
+
+2. Spends from different wallets
+  ok   balances                                                        expected {"instapay":1070,"cash-me":0,"cash-home":1964.5}  actual {"instapay":1070,"cash-me":0,"cash-home":1964.5}
+  ok   spending by wallet                                              expected [{"id":"instapay","v":180},{"id":"cash-home","v":35.5}]  actual [{"id":"instapay","v":180},{"id":"cash-home","v":35.5}]
+  ok   cash and digital                                                expected {"cash":35.5,"digital":180}  actual {"cash":35.5,"digital":180}
+  ok   total                                                           expected 3034.5  actual 3034.5
+
+3. Transfers
+  ok   balances                                                        expected {"instapay":1100,"cash-me":350,"cash-home":1800}  actual {"instapay":1100,"cash-me":350,"cash-home":1800}
+  ok   combined money unchanged                                        expected 3250  actual 3250
+  ok   spending unchanged                                              expected 0  actual 0
+  ok   income unchanged                                                expected 0  actual 0
+  ok   cash with me: in and out                                        expected {"in":500,"out":150}  actual {"in":500,"out":150}
+  ok   same wallet both sides is refused                               expected "Pick two different wallets."  actual "Pick two different wallets."
+  ok   a month’s money is untouched                                    expected 0  actual 0
+
+4-6. Unknown spending and partial explanations
+  ok   difference found, nothing assumed                               expected -90  actual -90
+  ok   spending stays as logged                                        expected 0  actual 0
+  ok   reconciliation center: missing                                  expected [{"w":"cash-me","diff":-90}]  actual [{"w":"cash-me","diff":-90}]
+  ok   after explaining 25: still pending                              expected -65  actual -65
+  ok   spending counted once                                           expected 25  actual 25
+  ok   more than the gap is refused                                    expected "That’s more than the 65 EGP difference."  actual "That’s more than the 65 EGP difference."
+  ok   left for later: still pending                                   expected -65  actual -65
+  ok   rest as not sorted yet: nothing pending                         expected 0  actual 0
+  ok   unsorted spending total                                         expected 65  actual 65
+  ok   confirmed and unsorted spending                                 expected {"confirmed":25,"unsorted":65}  actual {"confirmed":25,"unsorted":65}
+  ok   sorting 40 of it later changes no balance                       expected {"instapay":1250,"cash-me":410,"cash-home":1500}  actual {"instapay":1250,"cash-me":410,"cash-home":1500}
+  ok   unsorted left                                                   expected 25  actual 25
+  ok   total spending still 90                                         expected 90  actual 90
+  ok   cash with me is what you counted                                expected 410  actual 410
+
+7. Corrections
+  ok   mistyped count shows a difference                               expected 11250  actual 11250
+  ok   after fixing the count                                          expected 0  actual 0
+  ok   the old figure is kept                                          expected [12500]  actual [12500]
+  ok   correction closes it                                            expected 0  actual 0
+  ok   a correction is not income                                      expected 0  actual 0
+  ok   nor spending                                                    expected 0  actual 0
+  ok   balance is what you counted                                     expected 2150  actual 2150
+  ok   corrections listed                                              expected 150  actual 150
+
+8. Refunds
+  ok   InstaPay back where it was                                      expected 1250  actual 1250
+  ok   spending keeps the purchase                                     expected 300  actual 300
+  ok   the refund is money in                                          expected 300  actual 300
+  ok   this month’s money counts it as other money in, as before       expected 300  actual 300
+
+9. Missing transfer
+  ok   cash with me is 200 short                                       expected -200  actual -200
+  ok   explained                                                       expected 0  actual 0
+  ok   cash at home then counts right                                  expected 0  actual 0
+  ok   total unchanged                                                 expected 3250  actual 3250
+  ok   no spending                                                     expected 0  actual 0
+
+10. Repeated imports
+  ok   first import: both new and ticked                               expected [["new",true],["new",true]]  actual [["new",true],["new",true]]
+  ok   second import: already imported, not ticked                     expected [["imported",false],["imported",false]]  actual [["imported",false],["imported",false]]
+  ok   InstaPay counted once                                           expected 600  actual 600
+
+11. Editing history
+  ok   balanced at the check                                           expected 0  actual 0
+  ok   raising a spend before a check shows a difference there         expected 20  actual 20
+  ok   and the balance stays what you counted                          expected 1950  actual 1950
+  ok   a spend after the check changes the balance                     expected 1915  actual 1915
+  ok   moving it to another day keeps one copy                         expected [null,1]  actual [null,1]
+  ok   changing the wallet of a spend                                  expected {"cash-home":1950,"instapay":1215}  actual {"cash-home":1950,"instapay":1215}
+
+12. Undo and rollback
+  ok   after undoing both: balances as at the start                    expected {"instapay":1250,"cash-me":0,"cash-home":2000}  actual {"instapay":1250,"cash-me":0,"cash-home":2000}
+  ok   redo brings them back                                           expected {"instapay":1190,"cash-me":200,"cash-home":1800}  actual {"instapay":1190,"cash-me":200,"cash-home":1800}
+  ok   a second redo adds nothing                                      expected false  actual false
+  ok   settings match the start again                                  expected {"habits":{},"debts":[],"longDays":[],"trainDays":[],"path":{"rate":{},"track":null,"done":[]},"reminders":{},"name":"You","city":"Cairo","wallets":[{"id":"instapay","name":"InstaPay / Bank","kind":"bank","opening":1250,"since":1798952400000,"sinceDate":"2027-01-03","archived":false,"order":0},{"id":"cash-me","name":"Cash with me","kind":"cash","opening":0,"since":1798952400000,"sinceDate":"2027-01-03","archived":false,"order":1},{"id":"cash-home","name":"Cash at home","kind":"cash","opening":2000,"since":1798952400000,"sinceDate":"2027-01-03","archived":false,"order":2}]}  actual {"habits":{},"debts":[],"longDays":[],"trainDays":[],"path":{"rate":{},"track":null,"done":[]},"reminders":{},"name":"You","city":"Cairo","wallets":[{"id":"instapay","name":"InstaPay / Bank","kind":"bank","opening":1250,"since":1798952400000,"sinceDate":"2027-01-03","archived":false,"order":0},{"id":"cash-me","name":"Cash with me","kind":"cash","opening":0,"since":1798952400000,"sinceDate":"2027-01-03","archived":false,"order":1},{"id":"cash-home","name":"Cash at home","kind":"cash","opening":2000,"since":1798952400000,"sinceDate":"2027-01-03","archived":false,"order":2}]}
+  ok   the day keeps no entries (an empty day record stays, as today)  expected {"spends":[],"moves":[]}  actual {"spends":[],"moves":[]}
+
+13-14. Offline and simultaneous edits
+  ok   both devices’ entries kept, nothing clashes                     expected {"spends":["s-36","s-37"],"clash":[]}  actual {"spends":["s-36","s-37"],"clash":[]}
+  ok   balances after syncing                                          expected {"instapay":1190,"cash-me":180,"cash-home":1800}  actual {"instapay":1190,"cash-me":180,"cash-home":1800}
+  ok   a resend is one entry                                           expected 2  actual 2
+  ok   same spend changed on both: one copy, flagged for review        expected {"copies":1,"clash":["spends"]}  actual {"copies":1,"clash":["spends"]}
+  ok   wallets added on two devices: both kept                         expected ["cash-home","cash-me","instapay","w-a","w-b"]  actual ["cash-home","cash-me","instapay","w-a","w-b"]
+
+15. Month end
+  ok   23:59 on Jan 31 is January                                      expected 40  actual 40
+  ok   00:01 on Feb 1 is February                                      expected 15  actual 15
+  ok   same in this month’s money                                      expected [40,15]  actual [40,15]
+  ok   a transfer at month end is not spending                         expected 0  actual 0
+  ok   wallet balances carry across the month                          expected {"instapay":900,"cash-me":545}  actual {"instapay":900,"cash-me":545}
+  ok   end-of-day balance, Jan 31                                      expected 560  actual 560
+  ok   summer time: a day ends at 21:00 UTC                            expected "2027-07-15T21:00:00.000Z"  actual "2027-07-15T21:00:00.000Z"
+  ok   winter time: a day ends at 22:00 UTC                            expected "2027-01-31T22:00:00.000Z"  actual "2027-01-31T22:00:00.000Z"
+
+16. Savings transfers
+  ok   wallets unchanged                                               expected 3250  actual 3250
+  ok   reserved for the goal                                           expected 1000  actual 1000
+  ok   spendable = wallets minus reserved                              expected 2250  actual 2250
+  ok   not spending                                                    expected 0  actual 0
+  ok   still a transfer in this month’s money, as before               expected 1000  actual 1000
+
+17. Settled payments
+  ok   InstaPay after Pay now                                          expected 800  actual 800
+  ok   already paid leaves wallets alone                               expected 2800  actual 2800
+  ok   a payment is not spending                                       expected 0  actual 0
+  ok   this month’s money counts it once                               expected 450  actual 450
+
+18. Existing data
+  ok   this month’s money is unchanged                                 expected "{\"mk\":\"2027-01\",\"income\":6000,\"carry\":0,\"extra\":500,\"extras\":[{\"id\":\"oi\",\"a\":500,\"n\":\"Gift\",\"kind\":\"gift\",\"t\":1,\"date\":\"2027-01-01\"}],\"total\":6500,\"spends\":[{\"id\":\"old1\",\"a\":90,\"n\":\"Lunch\",\"c\":\"food\",\"t\":1798801200000,\"date\":\"2027-01-01\"}],\"spent\":90,\"paidOwn\":0,\"saved\":0,\"toSavings\":0,\"fromSavings\":0,\"transfers\":[],\"unpaid\":[],\"owed\":0,\"expected\":6410,\"last\":{\"date\":\"2027-01-01\",\"spends\":[{\"id\":\"old1\",\"a\":90,\"n\":\"Lunch\",\"c\":\"food\",\"t\":1798801200000}],\"incomes\":[{\"id\":\"oi\",\"a\":500,\"n\":\"Gift\",\"kind\":\"gift\",\"t\":1}],\"moneyLeft\":5800,\"moneyLeftAt\":1798826400000,\"xp\":{},\"prayers\":[],\"habits\":{}},\"left\":5800,\"gap\":610}"  actual "{\"mk\":\"2027-01\",\"income\":6000,\"carry\":0,\"extra\":500,\"extras\":[{\"id\":\"oi\",\"a\":500,\"n\":\"Gift\",\"kind\":\"gift\",\"t\":1,\"date\":\"2027-01-01\"}],\"total\":6500,\"spends\":[{\"id\":\"old1\",\"a\":90,\"n\":\"Lunch\",\"c\":\"food\",\"t\":1798801200000,\"date\":\"2027-01-01\"}],\"spent\":90,\"paidOwn\":0,\"saved\":0,\"toSavings\":0,\"fromSavings\":0,\"transfers\":[],\"unpaid\":[],\"owed\":0,\"expected\":6410,\"last\":{\"date\":\"2027-01-01\",\"spends\":[{\"id\":\"old1\",\"a\":90,\"n\":\"Lunch\",\"c\":\"food\",\"t\":1798801200000}],\"incomes\":[{\"id\":\"oi\",\"a\":500,\"n\":\"Gift\",\"kind\":\"gift\",\"t\":1}],\"moneyLeft\":5800,\"moneyLeftAt\":1798826400000,\"xp\":{},\"prayers\":[],\"habits\":{}},\"left\":5800,\"gap\":610}"
+  ok   day records untouched                                           expected "{\"2027-01-01\":{\"date\":\"2027-01-01\",\"spends\":[{\"id\":\"old1\",\"a\":90,\"n\":\"Lunch\",\"c\":\"food\",\"t\":1798801200000}],\"incomes\":[{\"id\":\"oi\",\"a\":500,\"n\":\"Gift\",\"kind\":\"gift\",\"t\":1}],\"moneyLeft\":5800,\"moneyLeftAt\":1798826400000,\"xp\":{},\"prayers\":[],\"habits\":{}}}"  actual "{\"2027-01-01\":{\"date\":\"2027-01-01\",\"spends\":[{\"id\":\"old1\",\"a\":90,\"n\":\"Lunch\",\"c\":\"food\",\"t\":1798801200000}],\"incomes\":[{\"id\":\"oi\",\"a\":500,\"n\":\"Gift\",\"kind\":\"gift\",\"t\":1}],\"moneyLeft\":5800,\"moneyLeftAt\":1798826400000,\"xp\":{},\"prayers\":[],\"habits\":{}}}"
+  ok   old spend shown as Not specified                                expected [{"name":"Not specified","v":90}]  actual [{"name":"Not specified","v":90}]
+  ok   old entries never join a wallet balance                         expected 3250  actual 3250
+  ok   your reported money left still works                            expected 5800  actual 5800
+
+19. Duplicates, salary, archiving
+  ok   the same spend twice is saved once                              expected [true,false]  actual [true,false]
+  ok   salary arrives in InstaPay (after the 60 Uber)                  expected 13190  actual 13190
+  ok   salary from the 26th belongs to February                        expected "2027-02"  actual "2027-02"
+  ok   not counted again as extra money                                expected 0  actual 0
+  ok   an empty wallet can be archived                                 expected true  actual true
+  ok   a wallet with money in it can’t                                 expected "Move or spend what’s in it first, so no money disappears from your total."  actual "Move or spend what’s in it first, so no money disappears from your total."
+  ok   rename keeps its history                                        expected ["Drawer at home",2000]  actual ["Drawer at home",2000]
+  ok   same records, same results                                      expected "{\"list\":[{\"id\":\"instapay\",\"name\":\"InstaPay / Bank\",\"kind\":\"bank\",\"archived\":false,\"opening\":1250,\"current\":13190,\"lastCheck\":null,\"income\":12000,\"expenses\":60,\"transfersIn\":0,\"transfersOut\":0,\"payments\":0,\"fixes\":0,\"ledger\":13190,\"diffs\":[],\"pending\":0},{\"id\":\"cash-me\",\"name\":\"Cash with me\",\"kind\":\"cash\",\"archived\":true,\"opening\":0,\"current\":0,\"lastCheck\":null,\"income\":0,\"expenses\":0,\"transfersIn\":0,\"transfersOut\":0,\"payments\":0,\"fixes\":0,\"ledger\":0,\"diffs\":[],\"pending\":0},{\"id\":\"cash-home\",\"name\":\"Drawer at home\",\"kind\":\"cash\",\"archived\":false,\"opening\":2000,\"current\":2000,\"lastCheck\":null,\"income\":0,\"expenses\":0,\"transfersIn\":0,\"transfersOut\":0,\"payments\":0,\"fixes\":0,\"ledger\":2000,\"diffs\":[],\"pending\":0}],\"total\":15190,\"cash\":2000,\"digital\":13190,\"pending\":[],\"missing\":0,\"extra\":0}"  actual "{\"list\":[{\"id\":\"instapay\",\"name\":\"InstaPay / Bank\",\"kind\":\"bank\",\"archived\":false,\"opening\":1250,\"current\":13190,\"lastCheck\":null,\"income\":12000,\"expenses\":60,\"transfersIn\":0,\"transfersOut\":0,\"payments\":0,\"fixes\":0,\"ledger\":13190,\"diffs\":[],\"pending\":0},{\"id\":\"cash-me\",\"name\":\"Cash with me\",\"kind\":\"cash\",\"archived\":true,\"opening\":0,\"current\":0,\"lastCheck\":null,\"income\":0,\"expenses\":0,\"transfersIn\":0,\"transfersOut\":0,\"payments\":0,\"fixes\":0,\"ledger\":0,\"diffs\":[],\"pending\":0},{\"id\":\"cash-home\",\"name\":\"Drawer at home\",\"kind\":\"cash\",\"archived\":false,\"opening\":2000,\"current\":2000,\"lastCheck\":null,\"income\":0,\"expenses\":0,\"transfersIn\":0,\"transfersOut\":0,\"payments\":0,\"fixes\":0,\"ledger\":2000,\"diffs\":[],\"pending\":0}],\"total\":15190,\"cash\":2000,\"digital\":13190,\"pending\":[],\"missing\":0,\"extra\":0}"

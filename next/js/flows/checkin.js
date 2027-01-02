@@ -8,11 +8,13 @@ import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { ring } from '../ui/charts.js';
 import { bar } from '../ui/components.js';
 import { PRAYERS } from '../calc/prayers.js';
-import { CATS, monthMoney, moneyLeft } from '../calc/money.js';
+import { CATS, PICK_CATS, monthMoney, moneyLeft } from '../calc/money.js';
 import { AREAS } from '../calc/xp.js';
 import { morningDates, parseMorning, saveMorning, wellbeingWeek, wellbeingWeeks, wellbeingFields, saveWellbeing } from '../calc/checkins.js';
 import { daySummary, summaryLine } from '../calc/daysum.js';
 import { day, putDay, xpAdd, todayList, toggleTask, newTask, setRank } from '../screens/shared.js';
+import * as W from '../calc/wallets.js';
+import { checkFields, saveChecks, explainSheet, reconCenter } from './wallets.js';
 export const STEPS = ['Tasks', 'Money left', 'Habits & prayers', 'Water', 'Today', 'Tomorrow'];
 export function openMorningCheckin() {
   const max = today();
@@ -22,7 +24,8 @@ export function openMorningCheckin() {
     <label class="field"><span>Sleep last night (hours)</span><input class="input" name="sleep" inputmode="decimal"></label>
     <label class="field"><span>Steps yesterday</span><input class="input" name="steps" inputmode="numeric"></label>
     <label class="field"><span>Resting heart rate on waking (bpm)</span><input class="input" name="rhr" inputmode="numeric"></label>
-    <p class="mute sm">All readings are optional. Leave an unknown reading blank; saved readings are not erased.</p><small class="err" role="alert" hidden></small>
+    <p class="mute sm">All readings are optional. Leave an unknown reading blank; saved readings are not erased.</p>
+    ${W.walletsOn(state()) ? `<fieldset class="col" style="margin-top:6px"><legend class="sm"><b>Money this morning</b></legend><p class="xs mute">Each amount starts at what the wallet held when you last closed it. Save to confirm them all, or change any that's different.</p><div data-wallets>${checkFields(state())}</div></fieldset>` : ''}<small class="err" role="alert" hidden></small>
     </form>`, foot: '<button class="btn pri block" form="morning-form">Save morning check-in</button>' });
   const f = el.querySelector('#morning-form'), field = name => f.elements.namedItem(name), err = f.querySelector('.err');
   const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= max && Number.isFinite(Date.parse(date));
@@ -41,8 +44,12 @@ export function openMorningCheckin() {
     if (!validDate(date)) { err.textContent = 'Choose a valid wake-up date, not in the future.'; err.hidden = false; return; }
     const values = parseMorning(Object.fromEntries(['sleep', 'steps', 'rhr'].map(k => [k, field(k).value])));
     if (values.error) { err.textContent = values.error; err.hidden = false; return; }
+    const wbox = f.querySelector('[data-wallets]'); let diffs = [];
+    if (wbox) { if (date !== max) { err.textContent = 'Wallet balances are for this morning. Pick today, or save the readings first.'; err.hidden = false; return; }
+      try { diffs = saveChecks(wbox, 'morning'); } catch (x) { err.textContent = x.message; err.hidden = false; return; } }
     update(S => saveMorning(S, date, values));
-    closeSheet(true); toast('Morning check-in saved');
+    closeSheet(true); toast(diffs.length ? `Morning check-in saved. ${diffs.length === 1 ? 'One wallet is' : diffs.length + ' wallets are'} different from expected.` : 'Morning check-in saved');
+    if (diffs.length) explainSheet(diffs[0].check.id, diffs.slice(1).map(d => d.check.id));
   };
   load();
 }
@@ -87,8 +94,9 @@ export function openCheckin(start = 0) {
     let h = '';
     if (i === 0) { const list = todayList(), open = list.filter(t => !t.done); h = `<h3>What did you get done?</h3><p class="mute sm">Tick what's done. What's left moves to tomorrow by itself, or let it go.</p><div class="list">${list.map(t => `<div class="item ${t.done ? 'done' : ''}"><button class="tick" role="checkbox" aria-checked="${t.done}" data-t="${esc(t.id)}" aria-label="${esc(t.title)}">${icon('check')}</button><div class="grow t">${t.main ? '<span class="chip info" style="margin-inline-end:6px">Main</span>' : ''}${esc(t.title)}</div>${t.done ? '' : `<button class="btn ghost sm" data-drop="${esc(t.id)}">Let go</button>`}</div>`).join('') || '<p class="mute sm">No tasks today.</p>'}</div>${open.length ? `<p class="note">${plural(open.length, 'task')} will show tomorrow.</p>` : ''}`; }
     if (i === 1) { const mm = monthMoney(S, monthKey(T)), ml = moneyLeft(mm), spent = (d.spends || []).reduce((a, x) => a + x.a, 0);
-      h = `<h3>How much money do you have left?</h3><p class="mute sm">The real figure from your wallet and account. Expected now: <b>${egp(mm.expected)}</b>. Leave blank to keep your existing report.</p><div class="input-unit" style="margin-top:10px;max-width:240px"><input class="input" id="ci-ml" inputmode="decimal" placeholder="${fmt(ml.value)}" aria-label="Money left"><span>EGP</span></div><small class="err" id="ci-mlerr" hidden>Type an amount of 0 or more.</small>
-      <p class="sm" style="margin-top:14px">Spent today: <b>${egp(spent)}</b> in ${plural((d.spends || []).length, 'item')}. Forgot one?</p><form id="ci-sp" class="row nowrap" style="margin-top:8px"><input class="input" name="a" inputmode="decimal" placeholder="Amount" aria-label="Amount" style="max-width:110px"><input class="input" name="n" placeholder="What for" aria-label="What for"><select class="input" name="c" aria-label="Category" style="max-width:130px">${CATS.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select><button class="btn">Add</button></form><small class="err" id="ci-sperr" hidden>Type an amount above 0.</small>`; }
+      const wOn = W.walletsOn(S), counted = wOn && W.ledger(S).checks.some(c => c.when === 'evening' && c.date === T);
+      h = (wOn ? `<h3>Your wallets tonight</h3>${counted ? `<p class="sm">Counted tonight. ${(r => r.pendingTotal ? `${egp(r.pendingTotal)} isn't explained yet. You can explain it after the check-in, or any time in Money.` : 'Everything matches.')(W.reconciliation(S))}</p>` : `<p class="mute sm">Each amount is what the wallet should hold now. Change any that's different; a difference is never guessed.</p><div data-wallets>${checkFields(S)}</div><small class="err" id="ci-werr" role="alert" hidden></small>`}<hr style="margin:16px 0">` : '') + `<h3>How much money do you have left?</h3><p class="mute sm">The real figure from your wallet and account. Expected now: <b>${egp(mm.expected)}</b>. Leave blank to keep your existing report.</p><div class="input-unit" style="margin-top:10px;max-width:240px"><input class="input" id="ci-ml" inputmode="decimal" placeholder="${fmt(ml.value)}" aria-label="Money left"><span>EGP</span></div><small class="err" id="ci-mlerr" hidden>Type an amount of 0 or more.</small>
+      <p class="sm" style="margin-top:14px">Spent today: <b>${egp(spent)}</b> in ${plural((d.spends || []).length, 'item')}. Forgot one?</p><form id="ci-sp" class="row nowrap" style="margin-top:8px"><input class="input" name="a" inputmode="decimal" placeholder="Amount" aria-label="Amount" style="max-width:110px"><input class="input" name="n" placeholder="What for" aria-label="What for">${W.walletsOn(S) ? `<select class="input" name="w" aria-label="Paid from" style="max-width:140px">${W.activeWallets(S).map(w => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select>` : ''}<select class="input" name="c" aria-label="Category" style="max-width:130px">${PICK_CATS.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('')}</select><button class="btn">Add</button></form><small class="err" id="ci-sperr" hidden>Type an amount above 0.</small>`; }
     if (i === 2) h = `<h3>Your two habits</h3>${Object.entries(S.settings.habits || {}).map(([k, nm]) => `<div class="item"><div class="grow t">${esc(nm)}</div><div class="seg" role="group" aria-label="${esc(nm)}"><button data-h="${k}" data-v="yes" aria-pressed="${d.habits?.[k] === 'yes'}">Kept</button><button data-h="${k}" data-v="no" aria-pressed="${d.habits?.[k] === 'no'}">Not today</button></div></div>`).join('') || '<p class="mute sm">No habits set. You can add them in You.</p>'}<h3 style="margin-top:16px">Prayers today</h3><div class="prayers" style="margin-top:8px">${PRAYERS.map(k => `<button data-p="${k}" aria-pressed="${(d.prayers || []).includes(k)}"><span>${k}</span></button>`).join('')}</div>`;
     if (i === 3) h = `<h3 style="margin-top:16px">Water</h3><div class="row nowrap"><button class="btn icon-btn" data-w="-1" aria-label="One glass less">${icon('minus')}</button><b class="num" style="font-size:28px;min-width:60px;text-align:center" aria-live="polite">${d.water || 0}</b><button class="btn icon-btn" data-w="1" aria-label="One glass more">${icon('plus')}</button><span class="mute sm">of ${S.settings.waterGoal || 8} glasses</span></div>`;
     if (i === 4) h = `<h3>One line about today</h3><p class="mute sm">Anything: how it went, what you noticed. Optional.</p><input class="input" id="ci-note" maxlength="200" value="${esc(d.note || '')}" style="margin-top:8px" aria-label="One line about today">`;
@@ -99,6 +107,7 @@ export function openCheckin(start = 0) {
   function saveStep() {
     if (!current()) return false;
     const q = s => box.querySelector(s);
+    if (i === 1 && q('[data-wallets]')) { try { saveChecks(q('[data-wallets]'), 'evening'); } catch (x) { q('#ci-werr').textContent = x.message; q('#ci-werr').hidden = false; return false; } }
     if (i === 1) { const v = q('#ci-ml').value.trim(); if (v !== '') { if (!(Number.isFinite(+v) && +v >= 0)) { q('#ci-mlerr').hidden = false; return false; } putDay(T, d => { if (d.moneyLeft == null) xpAdd(d, 'money', 10); d.moneyLeft = Math.round(+v); d.moneyLeftAt = Date.now(); }); } }
     if (i === 4) { const v = q('#ci-note').value.trim(); putDay(T, d => { d.note = v; }); }
     if (i === 5) { const imp = q('#ci-imp').value.trim(), v = q('#ci-main').value.trim(), tmr = addDays(T, 1);
@@ -112,7 +121,7 @@ export function openCheckin(start = 0) {
     box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { if (!current()) return; const k = b.dataset.p; putDay(T, d => { d.prayers ||= []; if (d.prayers.includes(k)) { d.prayers = d.prayers.filter(x => x !== k); xpAdd(d, 'faith', -4); } else { d.prayers.push(k); xpAdd(d, 'faith', 4); } }); draw(); });
     box.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { if (!current()) return; putDay(T, d => { const o = d.water || 0, n = Math.max(0, Math.min(20, o + +b.dataset.w)); d.water = n; xpAdd(d, 'body', n - o); }); draw(); });
     box.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { if (!current()) return; const k = b.dataset.h, v = b.dataset.v; putDay(T, d => { d.habits ||= {}; const o = d.habits[k]; if (o === 'yes') xpAdd(d, 'mind', -10); d.habits[k] = o === v ? undefined : v; if (d.habits[k] === 'yes') xpAdd(d, 'mind', 10); }); draw(); });
-    const f = box.querySelector('#ci-sp'); if (f) f.onsubmit = e => { e.preventDefault(); if (!current()) return; const a = +f.a.value; if (!(Number.isFinite(a) && a > 0)) { box.querySelector('#ci-sperr').hidden = false; return; } putDay(T, d => { d.spends ||= []; d.spends.push({ id: Date.now().toString(36), a: Math.round(a), n: f.n.value.trim() || CATS.find(c => c[0] === f.c.value)[1], c: f.c.value, t: Date.now() }); xpAdd(d, 'money', 2); }); toast('Spending added'); draw(); };
+    const f = box.querySelector('#ci-sp'); if (f) f.onsubmit = e => { e.preventDefault(); if (!current()) return; const a = +f.a.value; if (!(Number.isFinite(a) && a > 0)) { box.querySelector('#ci-sperr').hidden = false; return; } putDay(T, d => { d.spends ||= []; const now = Date.now(); d.spends.push({ id: now.toString(36) + Math.random().toString(36).slice(2, 6), a: Math.round(a * 100) / 100, n: f.n.value.trim() || CATS.find(c => c[0] === f.c.value)[1], c: f.c.value, t: now, ...(f.w ? { w: f.w.value, at: now } : {}) }); xpAdd(d, 'money', 2); }); toast('Spending added'); draw(); };
   }
   back.onclick = () => { if (!current()) return; if (i > 0) { i--; draw(); } };
   skip.onclick = () => { if (!current()) return; i++; draw(); };
@@ -126,6 +135,7 @@ export function openSummary(T, fresh = false, earned = false) {
   openSheet({ title: fresh ? 'Check-in done' : 'Today\u2019s summary', wide: true, body: `<div class="row nowrap" style="gap:18px">${ring(s.pc, 110, { w: 10, color: 'var(--body)', label: `Day ${Math.round(s.pc * 100)}% complete`, center: `<b class="num" style="font-size:26px">${Math.round(s.pc * 100)}%</b><br><span class="xs mute">of today</span>` })}<div class="grow"><h3>${esc(summaryLine(s))}</h3><p class="sm mute" style="margin-top:4px">${esc(niceDate(T))}${earned ? ' · +15 Mind for the check-in' : ''}</p></div></div>
     <div class="stats s3" style="margin-top:16px">${st('XP earned', '+' + fmt(s.xpTotal), Object.entries(s.xp).filter(([, v]) => v).map(([k, v]) => `${AREAS[k]} ${v}`).join(' · '))}${st('Tasks done', `${s.tasksDone} of ${s.tasksTotal}`)}${st('Habits kept', `${s.habits.kept} of ${s.habits.of}`)}${st('Prayers', `${s.prayers} of 5`)}${st('Spent today', egp(s.spent), plural(s.spendCount, 'item'))}${st('Money left', s.moneyLeft != null ? egp(s.moneyLeft) : 'Not reported')}</div>
     ${s.note ? `<p class="sm" style="margin-top:14px"><b>Today:</b> ${esc(s.note)}</p>` : ''}${s.improve ? `<p class="sm" style="margin-top:6px"><b>Tomorrow:</b> ${esc(s.improve)}</p>` : ''}
-    <p class="note">The percentage is the share done of each part that applies today: tasks, prayers, habits, water and the check-in. It's a picture of the day, not a grade.</p>`,
-    foot: `<button class="btn pri block" data-close>Close</button>` });
+    <p class="note">The percentage is the share done of each part that applies today: tasks, prayers, habits, water and the check-in. It's a picture of the day, not a grade.</p>
+    ${W.walletsOn(S) && W.reconciliation(S).pendingTotal ? `<div class="banner" style="margin-top:12px"><span class="ic">${icon('money')}</span><div class="grow sm">${egp(W.reconciliation(S).pendingTotal)} in your wallets isn't explained yet. No need to remember now.</div><button class="btn sm" data-recon>Explain</button></div>` : ''}`,
+    foot: `<button class="btn pri block" data-close>Close</button>`, init: el => el.querySelector('[data-recon]')?.addEventListener('click', () => reconCenter()) });
 }
