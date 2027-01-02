@@ -2,6 +2,27 @@
 
 The V2 preview lives only in /next. The live app at the root is not changed by any entry here.
 
+## Task management (Jan 2, 2027, branch claude/task-manage, preview only)
+
+### Added
+- Every task row in Plan, and on Today, has an options menu: priorities, Move to tomorrow, Reschedule (today, tomorrow, in 2 days, in a week or any day), Edit all details, Duplicate, Let it go, Archive and Delete.
+- Delete asks first and says what happens: the XP of a done task, its reminder, its project and today's priorities. Undo on the message brings it back. The edit form has a Delete button too (it asks first as well).
+- Plan > Recently deleted lists deleted tasks, newest first, with Bring back. They stay there; nothing is removed for good.
+- Plan > Archive lists archived tasks, with Take out and Delete.
+
+### Rules
+- Archive and delete are fields on the task record (archived/archivedAt, deleted/deletedAt). No task record is removed, so a deletion reaches other devices through the normal record merge and can be undone on any of them.
+- XP: deleting a done task takes its 10 XP back from the day it was done; bringing it back gives exactly that back, once. Archiving changes no XP. Duplicating gives none. Planning XP (Inbox capture, planning an idea, letting go) stays.
+- Deleted tasks are left out of Today, every Plan view, project progress, badges, reports, insights, ideas, the check-ins and reminders. Archived tasks are left out of Today, Plan and reminders; a finished one still counts in history, badges and reports.
+- A deleted or archived task keeps its reminder time aside, so no reminder is sent, by the sender running today on the account too. Bringing it back or taking it out of the Archive puts the reminder back.
+- There are no recurring tasks in the app, so there is no "this one or the series" choice.
+
+### Reminder sender
+- push/index.ts also skips deleted and archived tasks. This is written and tested only; deploying it is a separate production step that needs approval. Until then, the reminder kept aside already stops those reminders.
+
+### Tests
+- test/app/tasks-manage.test.mjs: 15 checks. Browser interaction tests: 4 new (delete with confirmation and Undo, XP through delete and restore, archive and duplicate, the form's Delete).
+
 ## Phase 6: Money management (Jan 1, 2027, preview only)
 
 ### Phase 5 approval recorded
