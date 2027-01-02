@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.ticklyegypt.level27.companion"
-    compileSdk = 35
+    compileSdk = 36 // Health Connect client 1.1 needs it; the app still targets 35
     defaultConfig {
         applicationId = "com.ticklyegypt.level27.companion"
         minSdk = 28 // Health Connect runs from Android 9; it is built in from Android 14
