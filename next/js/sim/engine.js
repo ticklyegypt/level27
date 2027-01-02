@@ -52,7 +52,7 @@ export function simulate(S, T, levers = {}) {
   }
   const short = months.find(m => m.end < 0), shortMaybe = months.find(m => m.low < 0);
   const notes = [
-    `Based on ${b.basisMonths ? `your last ${b.basisMonths} month${b.basisMonths === 1 ? '' : 's'}` : 'this month only'}: about ${Math.round(b.perDay)} EGP a day and ${Math.round(b.usualIncome)} EGP coming in each month.`,
+    `Based on ${b.basisMonths ? `your last ${b.basisMonths} month${b.basisMonths === 1 ? '' : 's'}` : 'this month only'}: about ${Math.round(b.perDay).toLocaleString('en-US')} EGP a day and ${Math.round(b.usualIncome).toLocaleString('en-US')} EGP coming in each month.`,
     b.guess ? 'With less than two months of history, the range is a guess of 15% either way.' : 'The range runs from your slowest to your fastest spending month of the last three.',
     'A projection from your records, not advice. It changes nothing in your data.'
   ];

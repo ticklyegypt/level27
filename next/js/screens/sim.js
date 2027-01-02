@@ -8,7 +8,7 @@ import * as V from '../sim/engine.js';
 
 export const title = 'What if';
 let levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }, compareOn = false;
-const egp = n => `${Math.round(n).toLocaleString('en-US')} EGP`, short = mk => `${MON[+mk.slice(5) - 1]} ${mk.slice(2, 4)}`;
+const egp = n => `${Math.round(n).toLocaleString('en-US')} EGP`, short = mk => `${MON[+mk.slice(5) - 1]} ${mk.slice(0, 4)}`;
 
 function form(T) {
   const next = []; for (let i = 1, d = new Date(T + 'T00:00:00Z'); i <= 12; i++) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + i, 1)); next.push(x.toISOString().slice(0, 7)); }
