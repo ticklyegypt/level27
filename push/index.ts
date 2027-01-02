@@ -129,15 +129,20 @@ async function keys() {
   }
   return (KEYS = { publicKey: r.data.public_key, privateJwk: r.data.private_jwk });
 }
+// Each device's last delivery and last failure, shown in the app's Reminders. Only a status number is kept.
+// Before the three columns exist this only logs, so sending never depends on it.
+async function mark(s: any, cols: any) {
+  try { const r = await db.from('l27_push_subs').update(cols).eq('user_id', s.user_id).eq('endpoint', s.endpoint); if (r.error) console.log('status not saved', r.error.message); } catch (e) { console.log('status not saved', String(e)); }
+}
 async function deliver(subs: any[], payload: unknown) {
   const k = await keys(); let sent = 0;
   for (const s of subs) {
     try {
       const status = await sendPush(s, payload, k, SUBJECT);
       if (status === 404 || status === 410) await db.from('l27_push_subs').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint);
-      else if (status < 300) sent++;
-      else console.log('push refused', status, new URL(s.endpoint).host);
-    } catch (e) { console.log('push failed', String(e)); }
+      else if (status < 300) { sent++; await mark(s, { last_ok_at: new Date().toISOString() }); }
+      else { console.log('push refused', status, new URL(s.endpoint).host); await mark(s, { last_fail_at: new Date().toISOString(), last_fail: String(status) }); }
+    } catch (e) { console.log('push failed', String(e)); await mark(s, { last_fail_at: new Date().toISOString(), last_fail: 'error' }); }
   }
   return sent;
 }
@@ -159,17 +164,21 @@ async function tick() {
   if (subs.error) throw subs.error;
   const byUser = new Map<string, any[]>();
   for (const s of subs.data) byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]);
-  let sent = 0;
+  let sent = 0, released = 0;
   for (const [uid, list] of byUser) {
     const docs = await readDocs(uid, now); if (!docs) continue;
     for (const d of dueFor(docs, now)) {
       const claim = await db.from('l27_push_sent').insert({ user_id: uid, key: d.key });
       if (claim.error) { if (claim.error.code !== '23505') console.log('claim failed', claim.error.message); continue; }
-      sent += await deliver(list, d.payload);
+      const got = await deliver(list, d.payload);
+      sent += got;
+      // No device took this reminder (every one was gone or failed): free its claim, so a later run in the
+      // 15-minute window sends it once a device is back, instead of marking it sent when it never arrived.
+      if (got === 0) { const rel = await db.from('l27_push_sent').delete().eq('user_id', uid).eq('key', d.key); if (rel.error) console.log('release failed', rel.error.message); else released++; }
     }
   }
   if (now.mins < 5) await db.from('l27_push_sent').delete().lt('sent_at', new Date(Date.now() - 40 * 864e5).toISOString());
-  return { ok: true, users: byUser.size, sent, at: `${now.date} ${hm(now.mins)}` };
+  return { ok: true, users: byUser.size, sent, released, at: `${now.date} ${hm(now.mins)}` };
 }
 async function signedIn(req: Request) {
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
