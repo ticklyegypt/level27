@@ -162,3 +162,12 @@ test('voice: off unless you turn it on; browser speech service needs its own yes
   assert.equal(P.voiceMode({ voiceOn: true }, onDevice, true).mode, 'on-device');
   assert.equal(P.voiceMode({ voiceOn: true }, onDevice, false).ok, false, 'language pack not ready');
 });
+
+test('the Ask screen sends every AI call through the V8 router, with its privacy gate and daily count', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../js/screens/intel.js', import.meta.url), 'utf8');
+  assert.match(src, /createRouter\(\{ registry, prefs: \(\) => \(\{ choice: prefs\.provider, localOnly: prefs\.localOnly/);
+  assert.match(src, /budget: createBudget\(\{ store, today \}\)/);
+  assert.doesNotMatch(src, /endpointProvider\(/, 'no direct call to an AI service that skips the router');
+  assert.match(src, /prefs\.localOnly \|\| prefs\.provider === 'local' \? localRules : router/);
+});

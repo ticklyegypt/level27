@@ -10,8 +10,9 @@ import { pageHead, card, empty, banner, chip } from '../ui/components.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { SUGGESTED, applyDrafts, answer as engineAnswer } from '../intel/engine.js';
 import { SOURCES, LOCKED_OUT, DEFAULT_SOURCES } from '../intel/contracts.js';
-import { createAssistant, localRules, mockProvider, endpointProvider, liveCheck } from '../intel/assistant.js';
+import { createAssistant, localRules, mockProvider, liveCheck } from '../intel/assistant.js';
 import { visibleInsights, setInsightState } from '../intel/insights.js';
+import { createRegistry, createRouter, createBudget, defineProvider, workersAiProvider } from '../intel/providers.js';
 
 export const title = 'Ask Level 27';
 const KEY = 'l27v3-intel', LABEL = { tasks: 'Tasks', money: 'Money', savings: 'Savings', career: 'Career', projects: 'Projects', checkins: 'Check-ins', notes: 'Day notes', health: 'Health and body' };
@@ -33,8 +34,18 @@ async function aiHeaders() {
   }
   const k = aiKey(); return k ? { 'x-l27-key': k } : {};
 }
-const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI', headers: aiHeaders }) } : {}) };
-const assistant = createAssistant({ getState: state, today, provider: prefs.localOnly ? localRules : (providers[prefs.provider] || localRules), store,
+// V8: every AI service goes through one router. It re-checks privacy for each question (local-only mode, imported bank
+// rows, health, money-movement and wallet questions stay on this device), keeps each service's daily count and timeout,
+// and answers with the built-in rules whenever nothing qualifies.
+const sample = mockProvider('faithful', 400);
+const registry = createRegistry([
+  defineProvider({ id: 'mock', name: sample.name, scope: 'device', enabled: true, capabilities: { chat: true, json: true }, limits: { perDay: 200 }, available: sample.available, complete: sample.complete }),
+  ...(AI_URL ? [workersAiProvider({ url: AI_URL, headers: aiHeaders, perDay: 20 })] : []),
+]);
+let lastPick = null;
+const router = createRouter({ registry, prefs: () => ({ choice: prefs.provider, localOnly: prefs.localOnly, fallbacks: [] }), budget: createBudget({ store, today }), onPick: p => { lastPick = p; } });
+const pickProvider = () => (prefs.localOnly || prefs.provider === 'local' ? localRules : router);
+const assistant = createAssistant({ getState: state, today, provider: pickProvider(), store,
   settings: { get localOnly() { return prefs.localOnly; }, get dailyLimit() { return prefs.dailyLimit; }, timeoutMs: 8000 } });
 
 function loadConv() {
@@ -43,7 +54,7 @@ function loadConv() {
   return (store.get(KEY + ':conv') || []).filter(m => m.at >= cut);
 }
 function saveConv() { if (prefs.retention !== 'session') store.set(KEY + ':conv', conv.slice(-60)); else store.set(KEY + ':conv', []); }
-function savePrefs() { store.set(KEY + ':prefs', prefs); assistant.setProvider(prefs.localOnly ? localRules : (providers[prefs.provider] || localRules)); }
+function savePrefs() { store.set(KEY + ':prefs', prefs); assistant.setProvider(pickProvider()); }
 
 const last = () => [...conv].reverse().find(m => m.role === 'assistant' && m.response);
 // The assistant already adds a warning for each fallback, so only the cached answer needs a note of its own.

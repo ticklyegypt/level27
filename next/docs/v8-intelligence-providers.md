@@ -15,7 +15,8 @@ check at install time).
 | Workers AI adapter (wraps the existing `endpointProvider` call to the `level27-ai` Worker) | written, tested with a stand-in fetch |
 | Ollama adapter (off by default, this computer only) | written, tested with a stand-in fetch; unverified against a real Ollama |
 | Voice support check and opt-in rule (`voiceSupport`, `voiceMode`) | written, tested; no microphone code |
-| Ask screen using the router, voice screens, automation rewording | designed |
+| Ask screen using the router (every AI call passes the privacy gate and the daily count) | written, tested (1 source check; the Chrome V3 tests still pass) |
+| Voice screens, automation rewording | designed |
 | The Worker, its budget and caps | unchanged |
 
 ## 1. What stays exactly as it is
