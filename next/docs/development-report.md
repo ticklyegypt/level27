@@ -33,6 +33,7 @@ network call blocked, no search indexing. The build refuses to run if any file m
 | V3 | 29 of 29 screens | 74 of 74 |
 | V4 | 30 of 30 screens | 77 of 77 |
 | V5 (Jan 2, 1:25 AM) | 31 of 31 screens | 82 of 82 |
+| V6 (Jan 2, first prototype) | 32 of 32 screens | 83 of 83 |
 
 Found and fixed during these runs:
 - **Today showed "Long day" twice** on long days (the day type already says it). Fixed on V2, so it reaches the live app with the V2 merge.
@@ -89,8 +90,11 @@ tested against the Worker's own code with a stand-in Workers AI, no network.
 ## V6 Life Simulation (first prototype, Jan 2)
 - **What if** screen (`#/sim`): spend more or less per day, extra income, a monthly amount to savings, a one-off cost, 3 to 12 months ahead, compared with no changes.
 - Built on the Money screen's own forecast (a test checks they match), with a range from your slowest to fastest recent month, and savings goals worked out at the chosen pace.
+- **If your end date moves:** add or take off days and see the new end date, days left and long days left, counted the same way as the countdown on Today. The real date doesn't change.
+- **Learning at this pace:** type the hours a week you can give and your own guess of hours left for each course or book, and see a finish date for each, one after another. Nothing is guessed for an item with no hours typed.
+- **Hand-off to the Personal Agent:** when you try a savings amount, or money gets tight, it offers a reminder. The button opens the V5 automation builder filled in; nothing is saved until you check it and tap Save. Only reminders are offered, which change no records.
 - Reads only; every result says it's a projection, not advice. Design notes: `docs/v6/architecture.md`.
-- Tests: 11 rule checks, 1 screen check.
+- Tests: 14 rule checks, 3 screen checks.
 
 ## V5 Personal Agent (prototype, Jan 2)
 Built on its own branch, on sample data only. Nothing here sends, pays or contacts anyone.
