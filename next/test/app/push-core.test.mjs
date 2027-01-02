@@ -52,3 +52,14 @@ test('each reminder has a stable key, so the sent log stops duplicates', () => {
   assert.deepEqual(keys(dueFor(docs(S, { tasks }), at('2027-01-20', 9, 1, 3))), keys(dueFor(docs(S, { tasks }), at('2027-01-20', 9, 10, 3))));
 });
 test('Cairo time: 22:30 UTC on Jan 20 is 00:30 on Jan 21', () => { const n = cairoNow(new Date('2027-01-20T22:30:00Z')); assert.equal(n.date, '2027-01-21'); assert.equal(n.mins, 30); });
+
+test("today's preview lists each reminder once, at the time the 5-minute runs would send it", () => {
+  const { scheduleFor } = new Function(core + '; return { scheduleFor };')();
+  const S = { city: 'Cairo', reminders: { check: { on: true, at: '21:30' }, prayers: false, month: false, ice: false, review: { on: true, at: '16:00', day: 5 } } };
+  const d = docs(S, { tasks: { a: { title: 'Call the bank', date: '2027-01-22', reminder: '10:00' }, b: { title: 'Done one', date: '2027-01-22', reminder: '11:00', done: true } } });
+  const list = scheduleFor(d, '2027-01-22', 5);
+  assert.deepEqual(list.map(x => x.at), ['10:00 AM', '4:00 PM', '9:30 PM']);
+  assert.match(list[0].body, /Call the bank/);
+  assert.equal(list.filter(x => /Done one/.test(x.body)).length, 0);
+  assert.deepEqual(scheduleFor(docs({ reminders: { check: false, prayers: false, month: false, ice: false, review: false } }), '2027-01-22', 5), []);
+});

@@ -4,7 +4,9 @@
 // with the expected figure (worked out from your logs) shown beside it.
 import { monthKey, nextMonth, prevMonth, addDays, daysInMonth, diffDays } from '../core/time.js';
 import { sum, avg } from '../core/format.js';
-export const CATS = [['food', 'Food', '#EA580C'], ['transport', 'Transport', '#0EA5E9'], ['shopping', 'Shopping', '#7C3AED'], ['bills', 'Bills', '#0F9D6E'], ['fun', 'Fun', '#D97706'], ['other', 'Other', '#64748B']];
+export const CATS = [['food', 'Food', '#EA580C'], ['transport', 'Transport', '#0EA5E9'], ['shopping', 'Shopping', '#7C3AED'], ['bills', 'Bills', '#0F9D6E'], ['fun', 'Fun', '#D97706'], ['other', 'Other', '#64748B'], ['unsorted', 'Not sorted yet', '#94A3B8']];
+/** The categories you pick from. "Not sorted yet" is only set by the reconciliation center, for spending you'll place later. */
+export const PICK_CATS = CATS.filter(c => c[0] !== 'unsorted');
 export const catOf = x => CATS.find(c => c[0] === x?.c) || CATS[5];
 export const isLate = s => +s.slice(8) >= 25;
 export const incomeMonthFor = s => isLate(s) ? nextMonth(monthKey(s)) : monthKey(s);
@@ -14,7 +16,9 @@ const monthly = d => +(d.monthly ?? d.amount) || 0;
 export function debtsDue(debts, mk) { return debts.filter(d => (!d.end || d.end >= mk) && (!d.start || d.start <= mk)); }
 export function spendsIn(days, mk) { return Object.values(days).filter(d => d.date && monthKey(d.date) === mk).flatMap(d => (d.spends || []).map(x => ({ ...x, date: d.date }))); }
 /** Money that came in during the month besides the month's own money (freelance, a gift, a refund). It counts on its own date. */
-export function incomesIn(days, mk) { return Object.values(days).filter(d => d.date && monthKey(d.date) === mk).flatMap(d => (d.incomes || []).map(x => ({ ...x, date: d.date }))); }
+// A salary logged into a wallet shows where the money arrived. It is already this month's money (set with the 25th rule),
+// so it is never counted again as extra money.
+export function incomesIn(days, mk) { return Object.values(days).filter(d => d.date && monthKey(d.date) === mk).flatMap(d => (d.incomes || []).filter(x => x.kind !== 'salary').map(x => ({ ...x, date: d.date }))); }
 /** How a payment was settled: from this month's money (comes off), or before the month's money was set (doesn't come off again). */
 export const PAID_HOW = { own: 'From this month\u2019s money', before: 'Settled before this month\u2019s money was set' };
 // Legacy rule from V1: money set late in its own month, with next month still empty, belongs to next month.
