@@ -12,10 +12,13 @@
 // Daily budget: one Durable Object (SQLite-backed, Free plan) holds the count. A Durable Object handles its requests
 // one at a time and holds new ones while its storage is being read or written, so simultaneous requests cannot pass
 // the limit. Each call reserves a worst-case cost first and settles to the real cost after.
-export const MODEL = '@cf/meta/llama-3.2-3b-instruct';
+// Llama 3.2 3B was retired by Cloudflare on 2026-11-20 (calls answer 410, code 5028). Granite 4.0 H Micro answers
+// plain JSON from the prompt and is cheap.
+export const MODEL = '@cf/ibm-granite/granite-4.0-h-micro';
 // Neurons per million tokens for this model, from Cloudflare's prices ($ per M tokens ÷ $0.011 per 1,000 Neurons):
-// input $0.051 → about 4,637; output $0.335 → about 30,455. Rounded up so the count errs on the safe side.
-export const NEURONS_PER_M = { in: 4700, out: 30500 };
+// input $0.017 → about 1,546; output $0.112 → about 10,182. Rounded up so the count errs on the safe side.
+// When the reply reports its own Neuron count, that real figure is used instead.
+export const NEURONS_PER_M = { in: 1600, out: 10200 };
 export const estimateNeurons = (inTok, outTok) => Math.ceil((inTok * NEURONS_PER_M.in + outTok * NEURONS_PER_M.out) / 1e6);
 const approxTokens = s => Math.ceil(String(s || '').length / 3.5);
 const OUT_MAX = 300, EMPTY = () => ({ calls: 0, neurons: 0, done: 0, ms: 0 });
@@ -133,9 +136,10 @@ async function handleInner(req, env, { now = Date.now, fetchImpl = fetch } = {})
   try { out = await env.AI.run(MODEL, { messages, max_tokens: OUT_MAX, temperature: 0.2 }); }
   catch (e) { const took = now() - t0; await budgetCall(budget, 'settle', { day, delta: took < 1000 ? -worst : 0, ms: took }); // a call refused at once used nothing; a slow failure keeps its reservation, to stay on the safe side
     const msg = String(e?.message || e), lim = /limit|quota|429|neuron/i.test(msg); return json({ error: lim ? 'Daily AI limit reached.' : 'AI service error.', detail: msg.slice(0, 200) }, lim ? 429 : 502); }
-  const ms = now() - t0, real = out?.usage?.prompt_tokens != null ? estimateNeurons(out.usage.prompt_tokens, out.usage.completion_tokens || 0) : worst;
+  const ms = now() - t0, u = out?.usage || {}, real = Number.isFinite(+u.neurons) && u.neurons != null ? Math.ceil(+u.neurons) : u.prompt_tokens != null ? estimateNeurons(u.prompt_tokens, u.completion_tokens || 0) : worst;
   await budgetCall(budget, 'settle', { day, delta: real - worst, ms });
-  const txt = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? '');
+  // Newer models answer in the OpenAI shape (choices[0].message.content); older ones in .response.
+  const raw = out?.choices?.[0]?.message?.content ?? out?.response, txt = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
   const reply = readJson(txt); if (!reply) return json({ error: 'The model did not return JSON.', detail: txt.slice(0, 200) }, 502);
   return json(reply, 200, { 'x-l27-neurons': String(real), 'x-l27-ms': String(ms) });
 }

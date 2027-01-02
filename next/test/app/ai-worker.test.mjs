@@ -38,7 +38,7 @@ test('with the right key, the reply comes back with its cost and time', async ()
   const env = env0(), r = await handle(req(good), env);
   assert.equal(r.status, 200); assert.equal((await r.json()).answer, 'In short: 3 tasks are open.');
   assert.equal(r.headers.get('x-l27-neurons'), String(estimateNeurons(500, 60))); assert.ok(+r.headers.get('x-l27-ms') >= 0);
-  assert.equal(env.AI.last.model, '@cf/meta/llama-3.2-3b-instruct'); assert.equal(env.AI.last.o.max_tokens, 300);
+  assert.equal(env.AI.last.model, W.MODEL); assert.equal(env.AI.last.o.max_tokens, 300);
 });
 
 // ---- sign-in tokens for your account ----
@@ -115,7 +115,7 @@ test('an exhausted Workers AI allowance is passed on as a limit; an outage as a 
   assert.equal((await handle(req(good), env0({ AI: { run: async () => { throw new Error('upstream connect error'); } } }))).status, 502);
 });
 test('a model reply that is not JSON is refused', async () => { assert.equal((await handle(req(good), env0({ AI: { run: async () => ({ response: 'Sure! Here you go' }) } }))).status, 502); });
-test('the estimate: a typical question costs about 13 Neurons, so 6,000 a day is roughly 450 questions', () => { const n = estimateNeurons(1500, 200); assert.ok(n >= 12 && n <= 14, String(n)); });
+test('the estimate: a typical question costs about 5 Neurons, so the 150-a-day cap is reached long before 6,000 Neurons', () => { const n = estimateNeurons(1500, 200); assert.ok(n >= 4 && n <= 6, String(n)); assert.ok(n * 150 < 6000); });
 
 test('an error inside still answers with CORS headers, so the app gets a reply and not a network failure', async () => {
   const env = env0({ BUDGET: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error('boom'); } }) } });
@@ -131,4 +131,12 @@ test('a failed model call says why, gives back its reserved Neurons, and keeps C
   const env = env0({ AI: { calls: 0, async run() { this.calls++; throw new Error('5006: Type mismatch of response_format'); } } });
   const r = await handle(req(good), env), b = await r.json(); assert.equal(r.status, 502); assert.match(b.detail, /5006/); assert.equal(r.headers.get('Access-Control-Allow-Origin'), ORIGIN);
   const used = [...env.BUDGET.obj.storage.m.values()].find(v => v.calls); assert.equal(used.neurons, 0); assert.equal(used.calls, 1);
+});
+
+test('the current model: the OpenAI-style reply is read, and its own Neuron count is used', async () => {
+  assert.equal(W.MODEL, '@cf/ibm-granite/granite-4.0-h-micro');
+  const env = env0({ AI: { calls: 0, async run(m) { this.calls++; this.model = m; return { choices: [{ message: { content: '{"answer":"3 tasks are open.","evidence_refs":["task:t1"]}' } }], usage: { prompt_tokens: 400, completion_tokens: 40, neurons: 1.3 } }; } } });
+  const r = await handle(req(good), env); assert.equal(r.status, 200); assert.equal((await r.json()).answer, '3 tasks are open.');
+  assert.equal(r.headers.get('x-l27-neurons'), '2'); assert.equal(env.AI.model, W.MODEL);
+  const used = [...env.BUDGET.obj.storage.m.values()].find(v => v.calls); assert.equal(used.neurons, 2);
 });
