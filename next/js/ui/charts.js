@@ -24,7 +24,7 @@ export function line(series, labels, o = {}) {
   for (const sr of series) { const pts = sr.vals.map((v, i) => v == null ? null : [X(i), Y(v), v]); let d = '', pen = false; pts.forEach(p => { if (!p) { pen = false; return; } d += (pen ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ' '; pen = true; });
     if (o.area && sr === series[0]) { const f = pts.filter(Boolean); if (f.length > 1) s += `<path d="M${f[0][0]} ${P.t + ih} ${f.map(p => 'L' + p[0] + ' ' + p[1]).join(' ')} L${f.at(-1)[0]} ${P.t + ih}Z" fill="${sr.color}" opacity=".12"/>`; }
     s += `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    const last = pts.filter(Boolean).at(-1); if (last) s += `<circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${sr.color}"/><text x="${last[0] + 6}" y="${last[1] + 4}" style="fill:${sr.color};font-weight:700">${esc(o.fmt ? o.fmt(last[2]) : fmt(last[2]))}</text>`; }
+    const last = pts.filter(Boolean).at(-1); if (last) s += `<circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${sr.color}"/><text x="${last[0] > W / 2 ? last[0] - 6 : last[0] + 6}" y="${last[0] > W / 2 ? last[1] - 8 : last[1] + 4}" text-anchor="${last[0] > W / 2 ? 'end' : 'start'}" style="fill:${sr.color};font-weight:700">${esc(o.fmt ? o.fmt(last[2]) : fmt(last[2]))}</text>`; }
   labels.forEach((l, i) => { if (i % every === 0 || i === n - 1) s += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`; });
   return s + '</svg>';
 }
