@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as ops from '../../js/calc/taskops.js';
 const load = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-const NEW = load('../../../push/index.ts'), LIVE = load('../fixtures/push-live-v2.ts');
+// Jan 2: that update is live now (test/fixtures/push-live-v3.ts); the claim-release change is checked in push-claim-release.test.mjs.
+const NEW = load('../fixtures/push-live-v3.ts'), LIVE = load('../fixtures/push-live-v2.ts');
 const coreOf = src => src.slice(src.indexOf('// ---- core start'), src.indexOf('// ---- core end'));
 const mk = src => new Function(coreOf(src) + '; return { dueFor, cairoNow, scheduleFor };')();
 const N = mk(NEW), L = mk(LIVE);
