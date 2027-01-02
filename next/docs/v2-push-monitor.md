@@ -19,10 +19,11 @@ select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'p
 -- 2. Everything sent in the last 24 hours, in Cairo time. One line per reminder; the same kind and day must not appear twice.
 select key, to_char(sent_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') as sent_cairo
   from public.l27_push_sent where sent_at > now() - interval '24 hours' order by sent_at;
--- 3. Duplicates by meaning: the same kind for the same day under two keys (should return no rows).
-select split_part(key, ':', 1) as kind, split_part(key, ':', 2) as day, split_part(key, ':', 3) as item, count(*)
-  from public.l27_push_sent where sent_at > now() - interval '24 hours'
-  group by 1, 2, 3 having count(*) > 1;
+-- 3. Once-a-day reminders sent more than once on the same Cairo day (should return no rows).
+select split_part(key, ':', 1) as kind, (sent_at at time zone 'Africa/Cairo')::date as cairo_day, count(*)
+  from public.l27_push_sent
+  where sent_at > now() - interval '24 hours' and split_part(key, ':', 1) in ('check', 'review', 'month')
+  group by 1, 2 having count(*) > 1;
 -- 4. Devices still subscribed (should stay 1).
 select count(*) as devices from public.l27_push_subs;
 ```
