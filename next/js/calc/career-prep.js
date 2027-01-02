@@ -20,19 +20,20 @@ export const FIELD_BY_ID = Object.fromEntries(FIELDS.map(f=>[f.id,f]));
 const record = (S,id) => S.careerPrep?.[id] || {};
 export const prepTaskId = (id,i) => 'career-prep-'+id+'-'+i;
 export function stepDone(S,id,i){
-  const r=record(S,id), t=S.tasks?.[prepTaskId(id,i)];
+  const r=record(S,id), t0=S.tasks?.[prepTaskId(id,i)], t=t0&&!t0.deleted?t0:null;
   return t ? !!t.done && !t.dropped : !!r['done'+i];
 }
 export function fieldProgress(S,id){ const n=STEPS.filter((_,i)=>stepDone(S,id,i)).length; return {n,total:STEPS.length,ratio:n/STEPS.length}; }
 export function setPrepStep(S,id,i,done,date){
-  if(!FIELD_BY_ID[id]||!STEPS[i]||S.tasks?.[prepTaskId(id,i)])return false;
+  const pt=S.tasks?.[prepTaskId(id,i)]; if(!FIELD_BY_ID[id]||!STEPS[i]||(pt&&!pt.deleted))return false;
   const map=S.careerPrep ||= {}; const r=map[id] ||= {kind:'field'};
   r['done'+i]=!!done; r['date'+i]=done?date:null; return true;
 }
 export function prepTask(S,id,i,date,created=Date.now()){
   const f=FIELD_BY_ID[id], step=STEPS[i]; if(!f||!step||!date)return false;
   const key=prepTaskId(id,i), tasks=S.tasks ||= {};
-  if(tasks[key]||stepDone(S,id,i))return false;
+  // A deleted step task is replaced by a fresh one (the old one is already out of every count and its XP taken back).
+  if((tasks[key]&&!tasks[key].deleted)||stepDone(S,id,i))return false;
   tasks[key]={title:f.name+': '+step[0],description:i===3?f.case:step[1],space:'personal',area:'career',date,first:date,created,main:false,second:false,done:false,priority:'normal',status:'open',project:'',reminder:'',remindOn:''};
   return true;
 }

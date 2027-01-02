@@ -24,6 +24,7 @@ import { openReview } from '../flows/review.js';
 import { openBreath } from '../flows/breathe.js';
 import { printPaper } from '../flows/paper.js';
 import { taskForm } from '../flows/taskform.js';
+import { taskMenu } from '../flows/taskmenu.js';
 export const title = 'Today';
 
 function heroCard(S, T) {
@@ -142,14 +143,7 @@ export const actions = {
   'add-main': () => taskForm({ main: true }), 'add-second': () => taskForm({ second: true }), 'add-task': () => taskForm({}),
   'pick-rank': el => { const r = el.dataset.r, T = today(), P = priorities(todayList()), list = (r === 'main' ? P.open : P.rest).filter(t => t !== P.main || r !== 'main');
     openSheet({ title: r === 'main' ? 'Pick the main priority' : 'Pick a secondary priority', body: `<div class="list">${list.map(t => `<button class="item t-btn" data-pick="${esc(t.id)}" style="width:100%;text-align:start"><span class="dot" style="background:var(--${t.area || 'mind'})"></span><span class="grow t">${esc(t.title)}</span>${t.second ? '<span class="chip">Secondary</span>' : ''}</button>`).join('') || '<p class="mute sm">No other open tasks today.</p>'}</div>`, init: s2 => s2.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { setRank(b.dataset.pick, r, T); closeSheet(true); toast(r === 'main' ? 'Main priority set' : 'Secondary priority set'); }) }); },
-  'task-menu': el => { const t = state().tasks[el.dataset.id]; if (!t) return; const id = el.dataset.id;
-    openSheet({ title: t.title, body: `<div class="col">${!t.main ? '<button class="btn block" data-m="main">Make it the main priority</button>' : ''}${!t.second ? '<button class="btn block" data-m="second">Make it a secondary priority</button>' : ''}${t.main || t.second ? '<button class="btn block" data-m="none">Remove from priorities</button>' : ''}<button class="btn block" data-m="tomorrow">Move to tomorrow</button><button class="btn block" data-m="edit">Edit all details</button><button class="btn ghost block" data-m="drop">Let it go</button></div><p class="note">Changing priorities never deletes a task. Letting a task go keeps it in your history.</p>`, init: el2 => {
-      const T = today(), act = { main: () => setRank(id, 'main', T), second: () => setRank(id, 'second', T), none: () => setRank(id, '', T),
-        tomorrow: () => { const was = state().tasks[id].date; update(st => { Object.assign(st.tasks[id], { date: addDays(T, 1), main: false, second: false }); }); toast('Moved to tomorrow', { label: 'Undo', run: () => update(st => { st.tasks[id].date = was; }) }); },
-        edit: () => taskForm({ id }),
-        drop: () => { update(st => { Object.assign(st.tasks[id], { dropped: true, status: 'dropped', main: false, second: false }); xpAdd(st.days[T] ||= newDay(T), 'mind', 2); }); toast('Let go', { label: 'Undo', run: () => update(st => { Object.assign(st.tasks[id], { dropped: false, status: 'open' }); xpAdd(st.days[T] ||= newDay(T), 'mind', -2); }) }); } };
-      el2.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); closeSheet(true); act[b.dataset.m](); }));
-    } }); },
+  'task-menu': el => taskMenu(el.dataset.id),
   'dismiss-insight': el => { update(st => { st.ui.dismissed = [...(st.ui.dismissed || []).filter(d => d.week === isoWeek(today())), { id: el.dataset.id, week: isoWeek(today()) }]; }); toast('Hidden for this week'); },
   'idea-add': el => { const T = today(), i = +el.dataset.i, x = day(T).sug?.items?.[i]; if (!x || x.state) return;
     let made = null; if (x.kind === 'task' && state().tasks[x.taskId]) setRank(x.taskId, state().tasks[x.taskId].main ? 'main' : 'second', T); else made = newTask({ title: x.title, area: x.area });

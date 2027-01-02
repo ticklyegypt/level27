@@ -16,11 +16,12 @@ import { doneSessions } from '../calc/training.js';
 import { countdownSheet, habitsSheet, profileSheet, remindersSheet } from '../flows/settings.js';
 import { careerPreview, exploreScreen, fieldScreen, compareScreen, trackerScreen, timelineScreen, pathScreen, careerActions } from './career-more.js';
 import { reportsPreview, reportScreen, reportActions } from './reports.js';
+import { counts } from '../calc/taskops.js';
 export const title = 'You';
 /** Badges are worked out from your data each time, never stored, so they can't drift from what you did. Nothing for the pod log. */
 export function badges(S, T) {
   const D = Object.values(S.days), all5 = streaks(S.days, d => (d.prayers || []).length >= 5, T), wk = D.filter(d => d.workout?.done).length + doneSessions(S).filter(x => x.key !== 'log').length, kept = keptWeeks(S.days).length;
-  const countTasks=Object.values(S.tasks||{}).filter(t=>t.done).length, countCareer=Object.values(S.career||{}).filter(c=>c.done).length+(S.settings.path?.done||[]).length;
+  const countTasks=Object.values(S.tasks||{}).filter(t=>counts(t)&&t.done).length, countCareer=Object.values(S.career||{}).filter(c=>c.done).length+(S.settings.path?.done||[]).length;
   const checks=D.filter(d=>d.checked).length, prayerDays=D.filter(d=>(d.prayers||[]).length>=5).length, dropped=Object.values(S.ice||{}).filter(x=>x.status==='dropped').length;
   const goals=Object.values(S.goals||{}), reached=goals.filter(g=>goalPlan(g,T).pc>=1).length, lvl=levelOf(totalXP(S.days)).l;
   const milestone=(n,how,num,goal)=>[n,how,num>=goal,`${Math.min(num,goal)} of ${goal}`,Math.min(1,num/goal)];

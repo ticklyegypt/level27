@@ -13,6 +13,7 @@ import { AREAS } from '../calc/xp.js';
 import { morningDates, parseMorning, saveMorning, wellbeingWeek, wellbeingWeeks, wellbeingFields, saveWellbeing } from '../calc/checkins.js';
 import { daySummary, summaryLine } from '../calc/daysum.js';
 import { day, putDay, xpAdd, todayList, toggleTask, newTask, setRank } from '../screens/shared.js';
+import { isActive } from '../calc/taskops.js';
 export const STEPS = ['Tasks', 'Money left', 'Habits & prayers', 'Water', 'Today', 'Tomorrow'];
 export function openMorningCheckin() {
   const max = today();
@@ -92,7 +93,7 @@ export function openCheckin(start = 0) {
     if (i === 2) h = `<h3>Your two habits</h3>${Object.entries(S.settings.habits || {}).map(([k, nm]) => `<div class="item"><div class="grow t">${esc(nm)}</div><div class="seg" role="group" aria-label="${esc(nm)}"><button data-h="${k}" data-v="yes" aria-pressed="${d.habits?.[k] === 'yes'}">Kept</button><button data-h="${k}" data-v="no" aria-pressed="${d.habits?.[k] === 'no'}">Not today</button></div></div>`).join('') || '<p class="mute sm">No habits set. You can add them in You.</p>'}<h3 style="margin-top:16px">Prayers today</h3><div class="prayers" style="margin-top:8px">${PRAYERS.map(k => `<button data-p="${k}" aria-pressed="${(d.prayers || []).includes(k)}"><span>${k}</span></button>`).join('')}</div>`;
     if (i === 3) h = `<h3 style="margin-top:16px">Water</h3><div class="row nowrap"><button class="btn icon-btn" data-w="-1" aria-label="One glass less">${icon('minus')}</button><b class="num" style="font-size:28px;min-width:60px;text-align:center" aria-live="polite">${d.water || 0}</b><button class="btn icon-btn" data-w="1" aria-label="One glass more">${icon('plus')}</button><span class="mute sm">of ${S.settings.waterGoal || 8} glasses</span></div>`;
     if (i === 4) h = `<h3>One line about today</h3><p class="mute sm">Anything: how it went, what you noticed. Optional.</p><input class="input" id="ci-note" maxlength="200" value="${esc(d.note || '')}" style="margin-top:8px" aria-label="One line about today">`;
-    if (i === 5) { const tm = Object.entries(S.tasks).find(([, t]) => t.main && !t.done && t.date === addDays(T, 1));
+    if (i === 5) { const tm = Object.entries(S.tasks).find(([, t]) => isActive(t) && t.main && !t.done && t.date === addDays(T, 1));
       h = `<h3>One thing to do better tomorrow</h3><input class="input" id="ci-imp" maxlength="140" value="${esc(d.improve || '')}" placeholder="For example: sleep by 11" style="margin-top:8px" aria-label="One thing to do better tomorrow"><label class="field" style="margin-top:14px"><span>Tomorrow's main priority (optional)</span><input class="input" id="ci-main" maxlength="140" value="${esc(tm?.[1].title || '')}" placeholder="The one thing that matters most" aria-label="Tomorrow's main priority"></label><p class="note">${esc(niceDate(addDays(T, 1)))}</p>`; }
     box.innerHTML = head + h; bind();
   }
@@ -102,7 +103,7 @@ export function openCheckin(start = 0) {
     if (i === 1) { const v = q('#ci-ml').value.trim(); if (v !== '') { if (!(Number.isFinite(+v) && +v >= 0)) { q('#ci-mlerr').hidden = false; return false; } putDay(T, d => { if (d.moneyLeft == null) xpAdd(d, 'money', 10); d.moneyLeft = Math.round(+v); d.moneyLeftAt = Date.now(); }); } }
     if (i === 4) { const v = q('#ci-note').value.trim(); putDay(T, d => { d.note = v; }); }
     if (i === 5) { const imp = q('#ci-imp').value.trim(), v = q('#ci-main').value.trim(), tmr = addDays(T, 1);
-      if (v) { const ex = Object.entries(state().tasks).find(([, t]) => t.main && !t.done && t.date === tmr); if (ex) update(st => { st.tasks[ex[0]].title = v; }); else newTask({ title: v, date: tmr, main: true }); }
+      if (v) { const ex = Object.entries(state().tasks).find(([, t]) => isActive(t) && t.main && !t.done && t.date === tmr); if (ex) update(st => { st.tasks[ex[0]].title = v; }); else newTask({ title: v, date: tmr, main: true }); }
       putDay(T, d => { d.improve = imp; d.checkinSecs = Math.round((Date.now() - t0) / 1000); if (!d.checked) { d.checked = true; xpAdd(d, 'mind', 15); } }); }
     return true;
   }
