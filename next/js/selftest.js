@@ -176,6 +176,26 @@ export async function runInteractionTests(frame, log) {
   await test('Offline: changes wait, then send when back online', async () => { const st = w.L27_TEST; st.setNet('offline'); await click('[data-act=water][data-n="1"]'); ok(st.sync.state === 'offline' && st.sync.queued >= 1 && /Offline/.test($('.sync').textContent)); ok(/You're offline/.test($('#main').textContent), 'no offline banner'); await st.setNet('online'); await st.settle(); ok(st.sync.state === 'saved' && st.sync.queued === 0); });
   await test('Sync error shows the reason and a way to send again', async () => { const st = w.L27_TEST; st.setNet('error'); await click('[data-act=water][data-n="2"]'); ok(/Some changes are not in your account yet/.test($('#main').textContent) && $('[data-act=sync-retry]')); await click('[data-act=sync-retry]'); await wait(300); await st.settle(); ok(st.sync.state === 'saved'); });
   await test('Backup: a real backup passes the check and matches record by record, a wrong file is refused', async () => { const st = H(); await st.settle(); const r = await st.restorePreview(st.exportDemo()); ok(r.ok && r.counts.days > 60 && r.rows.every(x => x.status === 'same'), 'not all the same'); ok(!(await st.restorePreview('{"hello":1}')).ok && !(await st.restorePreview('not json')).ok); });
+  // Wallets: the same steps as your Jan 2 example, with made-up amounts, tapped through the real forms.
+  const wb = () => { const S = data(); return Object.fromEntries((S.settings.wallets || []).map(x => [x.id, x])); };
+  const wheroTotal = () => +$('.money-hero .num').textContent.replace(/[^\d-]/g, '');
+  const wrow = id => { const b = $(`[data-act=w-open][data-id="${id}"]`); return b ? +b.querySelector('b.num').textContent.replace(/[^\d-]/g, '') : NaN; };
+  await test('Wallets: set up with opening balances; older spending stays "Not specified"', async () => { await go('#/money'); const sp0 = Object.values(data().days).flatMap(d => d.spends || []).length;
+    await click('[data-act=w-setup]'); fill('#ws [name=instapay]', '1250'); fill('#ws [name="cash-home"]', '2000'); fill('#ws [name="cash-me"]', '0'); await submit('#ws');
+    ok(Object.keys(wb()).length === 3, 'wallets ' + Object.keys(wb()).length); ok(wheroTotal() === 3250, 'total ' + wheroTotal()); ok(Object.values(data().days).flatMap(d => d.spends || []).length === sp0 && !Object.values(data().days).flatMap(d => d.spends || []).some(x => x.w), 'old spends changed'); });
+  await test('Wallets: an Uber from InstaPay comes off InstaPay only', async () => { await click('[data-act=w-spend]'); fill('#we [name=a]', '75'); fill('#we [name=n]', 'Uber'); $('#we [name=c][value=transport]').checked = true; $('#we [name=w][value=instapay]').checked = true; await submit('#we');
+    ok(wrow('instapay') === 1175 && wrow('cash-home') === 2000, `instapay ${wrow('instapay')}`); ok(wheroTotal() === 3175, 'total ' + wheroTotal()); });
+  await test('Wallets: moving 300 from home to the wallet changes no total and no spending', async () => { const spent0 = Object.values(data().days).flatMap(d => d.spends || []).length;
+    await click('[data-act=w-move]'); $('#wt [name=from][value="cash-home"]').checked = true; $('#wt [name=to][value="cash-me"]').checked = true; fill('#wt [name=a]', '300'); await submit('#wt');
+    ok(wrow('cash-home') === 1700 && wrow('cash-me') === 300, `home ${wrow('cash-home')}, me ${wrow('cash-me')}`); ok(wheroTotal() === 3175, 'total changed'); ok(Object.values(data().days).flatMap(d => d.spends || []).length === spent0, 'counted as spending'); });
+  await test('Wallets: counting 240 with you shows 60 missing, and explaining it as two spends keeps 240', async () => {
+    await click('[data-act=w-count]'); fill('#wk [name="wc-cash-me"]', '240'); await submit('#wk');
+    ok($('#wx') && /60 EGP missing/.test($('.sheet').textContent), 'no explain sheet'); ok(wheroTotal() === 3115, 'total ' + wheroTotal());
+    $('.sheet [name=how][value=split]').checked = true; $('.sheet [name=how][value=split]').dispatchEvent(new w.Event('change')); await wait(100);
+    $('[data-part] [name=pa]').value = '35'; $('[data-part] [name=pn]').value = 'Coffee and chips'; await click('[data-add-row]'); const rows = $$('[data-part]'); rows[1].querySelector('[name=pa]').value = '25'; rows[1].querySelector('[name=pn]').value = 'Breakfast'; await submit('#wx');
+    ok(wrow('cash-me') === 240, 'cash with me ' + wrow('cash-me')); ok(wheroTotal() === 3115, 'total ' + wheroTotal()); ok(/All explained/.test($('.money-hero').textContent), 'still pending');
+    const mine = Object.values(data().days).flatMap(d => d.spends || []).filter(x => x.w); ok(mine.reduce((a, x) => a + x.a, 0) === 135, 'spending ' + mine.reduce((a, x) => a + x.a, 0)); });
+  await test('Wallets: Today shows the wallet total', async () => { await go('#/today'); ok($$('.tile').some(t => /In your wallets/.test(t.textContent) && /3,115/.test(t.textContent)), 'tile'); await go('#/money'); });
   await test('Keyboard: a card opens with Enter, Tab stays inside the sheet, Escape closes it and focus goes back', async () => {
     await go('#/today'); const c = $('[data-open][role=button]'); ok(c, 'no card'); c.focus(); c.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(300);
     const sh = $('#sheets .sheet'); ok(sh, 'Enter did not open the card');

@@ -77,8 +77,11 @@ function monthView(S, T, mk) {
   return card(monthName(mk), `<div class="cal"><div class="cal-head">${['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => `<span>${d}</span>`).join('')}</div><div class="cal-grid">${cells}</div></div>`, { action: `<a class="btn ghost icon-btn sm" href="#/plan/month/${prev}" aria-label="Previous month">${icon('back')}</a><a class="btn ghost icon-btn sm" href="#/plan/month/${next}" aria-label="Next month">${icon('chev')}</a>` });
 }
 export function render(S, r) {
-  const T = today(), v = TABS.some(t => t[0] === r.rest[0]) ? r.rest[0] : 'today', V = views(filtered(), T);
-  const body = v === 'today' ? todayView(S, T, V) : v === 'tomorrow' ? dayView(S, T, addDays(T, 1), V.tomorrow, 'Tomorrow', V) : v === 'upcoming' ? upcomingView(S, T, V) : v === 'overdue' ? overdueView(S, T, V) : v === 'inbox' ? inboxView(S, T, V) : v === 'completed' ? completedView(S, T, V) : v === 'projects' ? projectsView(S, T) : v === 'archive' ? archiveView(S, T, V) : v === 'deleted' ? deletedView(S, T, V) : v === 'week' ? weekView(S, T) : monthView(S, T, /^\d{4}-\d{2}$/.test(r.rest[1] || '') ? r.rest[1] : monthKey(T));
+  const T = today(), V = views(filtered(), T);
+  // A printed page's QR code opens #/plan/day/YYYY-MM-DD: that day's tasks (the app still needs you signed in).
+  const qd = r.rest[0] === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(r.rest[1] || '') ? r.rest[1] : null;
+  const v = qd ? 'day' : TABS.some(t => t[0] === r.rest[0]) ? r.rest[0] : 'today';
+  const body = qd ? dayView(S, T, qd, tasks().filter(t => isActive(t) && !t.dropped && (t.done ? t.doneDate === qd : t.date === qd)), niceDate(qd), V) : v === 'today' ? todayView(S, T, V) : v === 'tomorrow' ? dayView(S, T, addDays(T, 1), V.tomorrow, 'Tomorrow', V) : v === 'upcoming' ? upcomingView(S, T, V) : v === 'overdue' ? overdueView(S, T, V) : v === 'inbox' ? inboxView(S, T, V) : v === 'completed' ? completedView(S, T, V) : v === 'projects' ? projectsView(S, T) : v === 'archive' ? archiveView(S, T, V) : v === 'deleted' ? deletedView(S, T, V) : v === 'week' ? weekView(S, T) : monthView(S, T, /^\d{4}-\d{2}$/.test(r.rest[1] || '') ? r.rest[1] : monthKey(T));
   return pageHead('Plan', 'Tasks, days and projects', `<button class="btn pri" data-act="add" aria-keyshortcuts="n">${icon('plus')} Task</button>`) + tabs(v, V) + (['projects', 'month', 'archive', 'deleted'].includes(v) ? '' : toolbar(S)) + body;
 }
 export function bind(root, r) {

@@ -10,6 +10,7 @@ import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { levelOf, totalXP, AREAS } from '../calc/xp.js';
 import { service } from '../calc/service.js';
 import { monthMoney, moneyLeft } from '../calc/money.js';
+import * as W from '../calc/wallets.js';
 import { prayerTimes, PRAYERS } from '../calc/prayers.js';
 import { insights } from '../calc/insights.js';
 import { buildSuggestions } from '../calc/suggestions.js';
@@ -22,7 +23,7 @@ import { day, putDay, xpAdd, isLong, isTrain, planFor, dayType, todayList, toggl
 import { openCheckin, openMorningCheckin, openWeeklyWellbeing } from '../flows/checkin.js';
 import { openReview } from '../flows/review.js';
 import { openBreath } from '../flows/breathe.js';
-import { printPaper } from '../flows/paper.js';
+import { openPrintCenter } from '../flows/printcenter.js';
 import { taskForm } from '../flows/taskform.js';
 import { taskMenu } from '../flows/taskmenu.js';
 export const title = 'Today';
@@ -74,7 +75,7 @@ function prioritiesCard(S, T) {
 
 function tilesRow(S, T) {
   const mm = monthMoney(S, monthKey(T)), ml = moneyLeft(mm), d = day(T), plan = planFor(T), yd = day(addDays(T, -1));
-  return `<div class="tiles t5" style="margin:16px 0">${tile('Money left', fmt(ml.value), ml.kind === 'actual' ? `Expected ${fmt(mm.expected)}` : 'Expected · report it', { open: 'money', icon: 'money', color: 'var(--money)' })}${(() => { if (!programOn(S)) return tile('Workout', 'Off', 'Until cleared', { open: 'workout', icon: 'body', color: 'var(--body)' }); const nx = upcoming(S, T, 1, isLong)[0]; return trainedOn(S, T) ? tile('Workout', 'Done', 'Today', { open: 'workout', icon: 'body', color: 'var(--body)' }) : nx?.date === T ? tile('Workout', esc(SESSIONS[nx.key].name), 'Today', { open: 'workout', icon: 'body', color: 'var(--body)' }) : tile('Workout', 'Rest day', nx ? `Next ${esc(shortDate(nx.date))}` : '', { open: 'workout', icon: 'body', color: 'var(--body)' }); })()}${tile('Water', `${d.water || 0}<span class="mute" style="font-size:14px"> / ${S.settings.waterGoal || 8}</span>`, 'glasses', { open: 'water', icon: 'drop', color: 'var(--sky)' })}${tile('Steps yesterday', yd.steps != null ? fmt(yd.steps) : '–', yd.steps != null ? (yd.steps >= 8000 ? 'Goal reached' : 'Goal 8,000') : 'Not entered', { open: 'watch', icon: 'steps', color: 'var(--blue)' })}${tile('Sleep', d.sleep != null ? `${d.sleep} h` : '–', d.sleep != null ? 'last night' : 'Not entered', { open: 'sleep', icon: 'moon', color: 'var(--mind)' })}</div>`;
+  return `<div class="tiles t5" style="margin:16px 0">${W.walletsOn(S) ? (sm => tile('In your wallets', fmt(sm.total), sm.missing || sm.extra ? `${fmt(sm.missing + sm.extra)} to explain` : `Month left ${fmt(ml.value)}`, { open: 'money', icon: 'money', color: 'var(--money)' }))(W.walletsSummary(S)) : tile('Money left', fmt(ml.value), ml.kind === 'actual' ? `Expected ${fmt(mm.expected)}` : 'Expected · report it', { open: 'money', icon: 'money', color: 'var(--money)' })}${(() => { if (!programOn(S)) return tile('Workout', 'Off', 'Until cleared', { open: 'workout', icon: 'body', color: 'var(--body)' }); const nx = upcoming(S, T, 1, isLong)[0]; return trainedOn(S, T) ? tile('Workout', 'Done', 'Today', { open: 'workout', icon: 'body', color: 'var(--body)' }) : nx?.date === T ? tile('Workout', esc(SESSIONS[nx.key].name), 'Today', { open: 'workout', icon: 'body', color: 'var(--body)' }) : tile('Workout', 'Rest day', nx ? `Next ${esc(shortDate(nx.date))}` : '', { open: 'workout', icon: 'body', color: 'var(--body)' }); })()}${tile('Water', `${d.water || 0}<span class="mute" style="font-size:14px"> / ${S.settings.waterGoal || 8}</span>`, 'glasses', { open: 'water', icon: 'drop', color: 'var(--sky)' })}${tile('Steps yesterday', yd.steps != null ? fmt(yd.steps) : '–', yd.steps != null ? (yd.steps >= 8000 ? 'Goal reached' : 'Goal 8,000') : 'Not entered', { open: 'watch', icon: 'steps', color: 'var(--blue)' })}${tile('Sleep', d.sleep != null ? `${d.sleep} h` : '–', d.sleep != null ? 'last night' : 'Not entered', { open: 'sleep', icon: 'moon', color: 'var(--mind)' })}</div>`;
 }
 
 function insightsCard(S, T) {
@@ -131,7 +132,7 @@ export function render(S) {
   <div class="grid"><div>${prioritiesCard(S, T)}</div><div>${insightsCard(S, T)}</div></div>
   ${tilesRow(S, T)}
   <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div></div>
-  <div class="row no-print" style="margin:16px 0 8px"><button class="btn" data-act="paper">${icon('print')} Print today's paper</button><button class="btn ghost" data-act="breathe">${icon('wind')} Breathe for 2 minutes</button><button class="btn ghost" data-act="morning-checkin">${icon('today')} ${day(T).morningChecked ? 'Edit morning check-in' : 'Morning check-in'}</button><button class="btn ghost" data-act="checkin">${icon('moon')} ${day(T).checked ? 'Edit evening check-in' : 'Evening check-in'}</button>${dow(T) === 5 && !day(T).review ? '<button class="btn ghost" data-act="review">' + icon('calendar') + ' Friday check-in</button>' : ''}</div>`;
+  <div class="row no-print" style="margin:16px 0 8px"><button class="btn" data-act="paper">${icon('print')} Print Center</button><button class="btn ghost" data-act="breathe">${icon('wind')} Breathe for 2 minutes</button><button class="btn ghost" data-act="morning-checkin">${icon('today')} ${day(T).morningChecked ? 'Edit morning check-in' : 'Morning check-in'}</button><button class="btn ghost" data-act="checkin">${icon('moon')} ${day(T).checked ? 'Edit evening check-in' : 'Evening check-in'}</button>${dow(T) === 5 && !day(T).review ? '<button class="btn ghost" data-act="review">' + icon('calendar') + ' Friday check-in</button>' : ''}</div>`;
 }
 
 export function bind(root) {
@@ -159,7 +160,7 @@ export const actions = {
   'rem-hide': el => update(st => { st.tasks[el.dataset.id].remHidden = today(); }),
   pray: el => { const k = el.dataset.k; putDay(today(), d => { d.prayers ||= []; if (d.prayers.includes(k)) { d.prayers = d.prayers.filter(x => x !== k); xpAdd(d, 'faith', -4); } else { d.prayers.push(k); xpAdd(d, 'faith', 4); } }); },
   water: el => { const n = +el.dataset.n; putDay(today(), d => { const old = d.water || 0, nw = old === n ? n - 1 : n; d.water = nw; xpAdd(d, 'body', nw - old); }); },
-  'weekly-wellbeing': () => openWeeklyWellbeing(), 'morning-checkin': () => openMorningCheckin(), checkin: () => openCheckin(), review: () => openReview(), breathe: () => openBreath(false), paper: () => printPaper(today()),
+  'weekly-wellbeing': () => openWeeklyWellbeing(), 'morning-checkin': () => openMorningCheckin(), checkin: () => openCheckin(), review: () => openReview(), breathe: () => openBreath(false), paper: () => openPrintCenter({ kind: 'today' }),
   'edit-countdown': () => import('../flows/settings.js').then(m => m.countdownSheet()),
 };
 
