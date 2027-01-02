@@ -6,6 +6,7 @@ import { PRAYERS } from './prayers.js';
 import { incomeOf, monthMoney, goalBalance } from './money.js';
 import { effDate, isOpen } from './plan.js';
 import { programOn, upcoming, trainedOn } from './training.js';
+import { isActive } from './taskops.js';
 const POOL = { body: ['Walk until you reach 8,000 steps', 'Do 10 minutes of stretching before bed', 'Sleep by 11 PM tonight', 'Take the stairs whenever you can'],
   faith: ['Spend 10 quiet minutes after a prayer', 'Make a short dua for someone you love', 'Read one page of Quran after Fajr'],
   mind: ['No phone for the first 30 minutes after waking', 'Breathe for 2 minutes when you feel rushed', 'Write down three things that went well today', 'Clear your Inbox: a day for each item, or let it go'],
@@ -15,7 +16,7 @@ function seeded(str) { let h = 2166136261; for (const c of str) h = Math.imul(h 
 /** Build a fresh list. exclude: titles already shown today, so "Different ideas" really gives different ones. */
 export function buildSuggestions(S, T, { long = false, seed = 0, exclude = [] } = {}) {
   const d = S.days[T] || {}, rnd = seeded(T + ':' + seed), out = [], ex = new Set(exclude.map(x => x.toLowerCase()));
-  const ts = Object.entries(S.tasks || {}).map(([id, t]) => ({ id, ...t }));
+  const ts = Object.entries(S.tasks || {}).map(([id, t]) => ({ id, ...t })).filter(isActive);
   const planned = new Set(ts.filter(t => isOpen(t) && effDate(t, T) === T).map(t => t.title.toLowerCase()));
   const add = (o) => { const k = o.title.toLowerCase(); if (!ex.has(k) && !planned.has(k) && !out.some(x => x.title.toLowerCase() === k)) out.push({ id: o.taskId || o.title, kind: o.taskId ? 'task' : 'new', ...o }); };
   // What the day asks for

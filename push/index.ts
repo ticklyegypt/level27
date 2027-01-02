@@ -92,8 +92,9 @@ function dueFor(docs, now) {
     for (const d of st.debts || []) if (d && d.id && !paid[d.id] && (!d.start || d.start <= mk) && (!d.end || d.end >= mk) && Number.isInteger(+d.dueDay) && +d.dueDay - before === dom)
       add(`pay:${mk}:${d.id}`, remAt(st, 'payments', 10 * 60), `${String(d.name || 'A payment').slice(0, 60)} is due ${before ? `in ${before} day${before === 1 ? '' : 's'}` : 'today'}.`, 'pay:' + d.id); }
   // Task reminders (V2): an open task with a reminder time, on its reminder day, or else on its due day.
+  // Not for a task that is done, let go, archived or deleted (the app also clears the reminder time of those last two).
   for (const [id, t] of Object.entries(docs.tasks || {})) {
-    if (!t || t.done || t.dropped || !t.reminder) continue;
+    if (!t || t.done || t.dropped || t.deleted || t.archived || !t.reminder) continue; // deleted or archived in the app: never a reminder
     const onDay = t.remindOn ? t.remindOn === T : t.date === T; if (!onDay) continue;
     add(`task:${T}:${id}`, toMin(t.reminder, null), `Reminder: ${String(t.title || 'a task').slice(0, 80)}`, 'task:' + id);
   }

@@ -3,10 +3,11 @@ import { addDays, dow, diffDays, monthKey, prevMonth, daysInMonth, range } from 
 import { AREAS } from './xp.js';
 import { trainedOn } from './training.js';
 import { monthMoney, moneyLeft } from './money.js';
+import { counts } from './taskops.js';
 const total=(xs,fn)=>xs.reduce((n,x)=>n+(Number(fn(x))||0),0);
 const between=(x,a,b)=>typeof x==='string'&&x>=a&&x<=b;
 export function periodReport(S,from,to){
-  const dates=range(from,Math.max(0,diffDays(from,to)+1)), ds=dates.map(x=>S.days?.[x]).filter(Boolean), ts=Object.values(S.tasks||{});
+  const dates=range(from,Math.max(0,diffDays(from,to)+1)), ds=dates.map(x=>S.days?.[x]).filter(Boolean), ts=Object.values(S.tasks||{}).filter(counts);
   const ls=(S.learning||[]).filter(x=>x.status==='done'&&between(x.doneDate,from,to));
   const steps=Object.values(S.career||{}).filter(x=>x.done&&between(x.doneDate,from,to));
   const xp=Object.fromEntries(Object.keys(AREAS).map(k=>[k,total(ds,d=>d.xp?.[k])]));
