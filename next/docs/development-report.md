@@ -34,6 +34,7 @@ network call blocked, no search indexing. The build refuses to run if any file m
 | V4 | 30 of 30 screens | 77 of 77 |
 | V5 (Jan 2, 1:25 AM) | 31 of 31 screens | 82 of 82 |
 | V6 (Jan 2, with end-date, study and reminder what-ifs) | 32 of 32 screens | 85 of 85 |
+| V7 (Jan 2, first part) | 33 of 33 screens | 86 of 86 |
 
 Found and fixed during these runs:
 - **Today showed "Long day" twice** on long days (the day type already says it). Fixed on V2, so it reaches the live app with the V2 merge.
@@ -101,7 +102,7 @@ Built on its own branch (`claude/v7-adaptive`), on sample data only.
 - **Fit it to me** screen: ideas from your last 4 weeks of records. It offers an earlier check-in reminder when long-day check-ins are mostly missed, sending tasks that have moved for 2 weeks or more back to the Inbox, and turning on the savings goal reminder when a goal has a date coming up.
 - Each idea shows what it saw, with counts, and the exact change. Nothing changes until you confirm. If you changed something yourself since, your version is kept. Every change has Undo. "Not now" keeps an idea away for 30 days.
 - Readiness gates for V5, V6 and V7 are in `docs/v7/architecture.md`. V8 is not started: it needs V2 live and V4 connections verified on your devices first.
-- Tests: 5 rule checks, 1 screen check (passes headless; the real-browser run is next).
+- Tests: 5 rule checks, 1 screen check.
 
 ## V5 Personal Agent (prototype, Jan 2)
 Built on its own branch, on sample data only. Nothing here sends, pays or contacts anyone.
