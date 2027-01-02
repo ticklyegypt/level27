@@ -40,7 +40,15 @@ export class AiBudget {
     await this.storage.put('day:' + day, d); return d;
   }
   async usage({ day }) { return (await this.storage.get('day:' + day)) || EMPTY(); }
+  // Called through the Durable Object's fetch, which works for every class without extra imports
+  // (plain method calls on the stub need the class to extend DurableObject, and failed on the live Worker).
+  async fetch(request) {
+    const op = new URL(request.url).pathname.slice(1);
+    if (!['reserve', 'settle', 'usage'].includes(op)) return new Response('{}', { status: 404 });
+    return Response.json(await this[op](await request.json()));
+  }
 }
+const budgetCall = (stub, op, args) => stub.fetch('https://budget/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) }).then(r => { if (!r.ok) throw new Error('budget ' + r.status); return r.json(); });
 
 // ---- who is asking ----
 const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
@@ -86,7 +94,13 @@ export async function whoIs(req, env, o) {
 }
 
 // ---- the request ----
-export async function handle(req, env, { now = Date.now, fetchImpl = fetch } = {}) {
+// Any error past this point still answers with the CORS headers, so the app sees the error and not a network failure.
+export async function handle(req, env, opts = {}) {
+  try { return await handleInner(req, env, opts); }
+  catch { const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean), origin = req.headers.get('Origin') || '';
+    return new Response(JSON.stringify({ error: 'AI service error.' }), { status: 500, headers: { 'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : (allowed[0] || 'null'), 'Vary': 'Origin', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' } }); }
+}
+async function handleInner(req, env, { now = Date.now, fetchImpl = fetch } = {}) {
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
   const origin = req.headers.get('Origin') || '', cors = { 'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : (allowed[0] || 'null'), 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, x-l27-key, authorization', 'Access-Control-Expose-Headers': 'x-l27-neurons, x-l27-ms', 'Vary': 'Origin', 'Cache-Control': 'no-store' };
   const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json', ...extra } });
@@ -96,7 +110,7 @@ export async function handle(req, env, { now = Date.now, fetchImpl = fetch } = {
   if (!who) return json({ error: 'Sign-in needed.' }, 401);
   if (!env.BUDGET?.idFromName) return json({ error: 'Budget store missing.' }, 503);
   const budget = env.BUDGET.get(env.BUDGET.idFromName('level27')), iso = new Date(now()).toISOString(), day = iso.slice(0, 10);
-  if (req.method === 'GET' && new URL(req.url).pathname === '/usage') { const u = await budget.usage({ day }); return json({ day, ...u, avg_ms: u.done ? Math.round(u.ms / u.done) : null, avg_neurons: u.calls ? Math.round(u.neurons / u.calls) : null }); }
+  if (req.method === 'GET' && new URL(req.url).pathname === '/usage') { const u = await budgetCall(budget, 'usage', { day }); return json({ day, ...u, avg_ms: u.done ? Math.round(u.ms / u.done) : null, avg_neurons: u.calls ? Math.round(u.neurons / u.calls) : null }); }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   let body; try { body = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
   const { system, question, draft, evidence } = body || {};
@@ -104,13 +118,13 @@ export async function handle(req, env, { now = Date.now, fetchImpl = fetch } = {
   const maxN = Math.min(+env.MAX_NEURONS_PER_DAY || 6000, 9000), maxC = +env.MAX_CALLS_PER_DAY || 150, perMin = +env.MAX_CALLS_PER_MINUTE || 10;
   const messages = [{ role: 'system', content: String(system || '').slice(0, 2000) }, { role: 'user', content: JSON.stringify({ question, draft, evidence }) }];
   const worst = estimateNeurons(approxTokens(messages.map(m => m.content).join('')), OUT_MAX);
-  const r = await budget.reserve({ day, minute: iso.slice(0, 16), worst, maxN, maxC, perMin });
+  const r = await budgetCall(budget, 'reserve', { day, minute: iso.slice(0, 16), worst, maxN, maxC, perMin });
   if (!r.ok) return json({ error: r.reason === 'minute' ? 'Too many questions this minute.' : 'Daily AI limit reached.' }, 429);
   const t0 = now(); let out;
   try { out = await env.AI.run(MODEL, { messages, max_tokens: OUT_MAX, temperature: 0.2, response_format: { type: 'json_object' } }); }
-  catch (e) { await budget.settle({ day, delta: 0, ms: now() - t0 }); const msg = String(e?.message || e), lim = /limit|quota|429|neuron/i.test(msg); return json({ error: lim ? 'Daily AI limit reached.' : 'AI service error.' }, lim ? 429 : 502); }
+  catch (e) { await budgetCall(budget, 'settle', { day, delta: 0, ms: now() - t0 }); const msg = String(e?.message || e), lim = /limit|quota|429|neuron/i.test(msg); return json({ error: lim ? 'Daily AI limit reached.' : 'AI service error.' }, lim ? 429 : 502); }
   const ms = now() - t0, real = out?.usage?.prompt_tokens != null ? estimateNeurons(out.usage.prompt_tokens, out.usage.completion_tokens || 0) : worst;
-  await budget.settle({ day, delta: real - worst, ms });
+  await budgetCall(budget, 'settle', { day, delta: real - worst, ms });
   const txt = typeof out?.response === 'string' ? out.response : JSON.stringify(out?.response ?? '');
   let reply; try { reply = JSON.parse(txt); } catch { return json({ error: 'The model did not return JSON.' }, 502); }
   return json(reply, 200, { 'x-l27-neurons': String(real), 'x-l27-ms': String(ms) });

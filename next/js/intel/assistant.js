@@ -126,7 +126,7 @@ export function memoryStore() { const m = new Map(); return { get: k => m.get(k)
  * burst to see the per-minute limit work, and reads today's totals. Uses sample data only. About 15 calls.
  */
 export async function liveCheck({ url, key, fetchImpl = globalThis.fetch, samples, burst = 12 }) {
-  const u = new URL(url), post = (body, k = key) => fetchImpl(u.href, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k ? { 'x-l27-key': k } : {}) }, body: JSON.stringify(body) });
+  const u = new URL(url), NET = { status: 0, ok: false, headers: { get: () => null }, json: async () => null }, post = (body, k = key) => fetchImpl(u.href, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k ? { 'x-l27-key': k } : {}) }, body: JSON.stringify(body) }).catch(() => NET); // a network failure counts as status 0, so one failure doesn't stop the test
   const body = s => ({ system: SYSTEM, question: s.question, draft: s.draft, evidence: s.evidence });
   const out = { noKey: null, wrongKey: null, calls: [], burst: null, usage: null };
   out.noKey = (await post(body(samples[0]), '')).status;
