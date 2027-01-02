@@ -23,7 +23,7 @@ import { day, putDay, xpAdd, isLong, isTrain, planFor, dayType, todayList, toggl
 import { openCheckin, openMorningCheckin, openWeeklyWellbeing } from '../flows/checkin.js';
 import { openReview } from '../flows/review.js';
 import { openBreath } from '../flows/breathe.js';
-import { printPaper } from '../flows/paper.js';
+import { openPrintCenter } from '../flows/printcenter.js';
 import { taskForm } from '../flows/taskform.js';
 export const title = 'Today';
 
@@ -131,7 +131,7 @@ export function render(S) {
   <div class="grid"><div>${prioritiesCard(S, T)}</div><div>${insightsCard(S, T)}</div></div>
   ${tilesRow(S, T)}
   <div class="grid"><div>${ideasCard(S, T)}</div><div>${prayersCard(S, T)}${waterCard(S, T)}</div></div>
-  <div class="row no-print" style="margin:16px 0 8px"><button class="btn" data-act="paper">${icon('print')} Print today's paper</button><button class="btn ghost" data-act="breathe">${icon('wind')} Breathe for 2 minutes</button><button class="btn ghost" data-act="morning-checkin">${icon('today')} ${day(T).morningChecked ? 'Edit morning check-in' : 'Morning check-in'}</button><button class="btn ghost" data-act="checkin">${icon('moon')} ${day(T).checked ? 'Edit evening check-in' : 'Evening check-in'}</button>${dow(T) === 5 && !day(T).review ? '<button class="btn ghost" data-act="review">' + icon('calendar') + ' Friday check-in</button>' : ''}</div>`;
+  <div class="row no-print" style="margin:16px 0 8px"><button class="btn" data-act="paper">${icon('print')} Print Center</button><button class="btn ghost" data-act="breathe">${icon('wind')} Breathe for 2 minutes</button><button class="btn ghost" data-act="morning-checkin">${icon('today')} ${day(T).morningChecked ? 'Edit morning check-in' : 'Morning check-in'}</button><button class="btn ghost" data-act="checkin">${icon('moon')} ${day(T).checked ? 'Edit evening check-in' : 'Evening check-in'}</button>${dow(T) === 5 && !day(T).review ? '<button class="btn ghost" data-act="review">' + icon('calendar') + ' Friday check-in</button>' : ''}</div>`;
 }
 
 export function bind(root) {
@@ -166,7 +166,7 @@ export const actions = {
   'rem-hide': el => update(st => { st.tasks[el.dataset.id].remHidden = today(); }),
   pray: el => { const k = el.dataset.k; putDay(today(), d => { d.prayers ||= []; if (d.prayers.includes(k)) { d.prayers = d.prayers.filter(x => x !== k); xpAdd(d, 'faith', -4); } else { d.prayers.push(k); xpAdd(d, 'faith', 4); } }); },
   water: el => { const n = +el.dataset.n; putDay(today(), d => { const old = d.water || 0, nw = old === n ? n - 1 : n; d.water = nw; xpAdd(d, 'body', nw - old); }); },
-  'weekly-wellbeing': () => openWeeklyWellbeing(), 'morning-checkin': () => openMorningCheckin(), checkin: () => openCheckin(), review: () => openReview(), breathe: () => openBreath(false), paper: () => printPaper(today()),
+  'weekly-wellbeing': () => openWeeklyWellbeing(), 'morning-checkin': () => openMorningCheckin(), checkin: () => openCheckin(), review: () => openReview(), breathe: () => openBreath(false), paper: () => openPrintCenter({ kind: 'today' }),
   'edit-countdown': () => import('../flows/settings.js').then(m => m.countdownSheet()),
 };
 
