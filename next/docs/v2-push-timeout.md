@@ -47,3 +47,14 @@ Undo: the same `cron.alter_job` with the old command. No data changes either way
 Not proposed now: making the function answer at once and run in the background (EdgeRuntime.waitUntil). It also closes
 the narrow case above, but it is a new deploy of l27-push; the timeout change is smaller and enough unless query A or the
 invocation log shows runs being cut off.
+
+## Results (read by the coordinator, Jan 2 15:02 Cairo)
+- pg_net: the 12:45 UTC call timed out at 5000 ms; every other call 12:40 to 13:00 answered 200.
+- Function log: the 12:45 request booted (1138 ms) and was shut down at 12:46:18 with reason EarlyDrop, 84 ms of CPU,
+  and never logged a POST line. So the runtime does drop a run when its caller leaves.
+- Nothing was claimed in that window, so nothing was lost; Asr went at 14:50 Cairo, once.
+- Conclusion: the narrow missed case is real in principle (claimed, then dropped before sending). The cause is the
+  5-second caller timeout meeting a cold start. Fix: the 15-second timeout (cron-timeout/1-apply.sql), tested on a
+  stand-in job table: applies, refuses to run twice, undo restores all 3 jobs byte for byte (cron-timeout/test-2027-01-02.txt).
+- Later, optional, a deploy: answer the call at once and finish the run in the background (EdgeRuntime.waitUntil),
+  so a dropped caller can never cut a run between claiming and sending.
