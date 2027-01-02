@@ -94,6 +94,21 @@ export function restsOnImported(S, bundle) {
   });
 }
 
+// ---- which record types may go to the AI ----
+// Separate from which types Ask may read: money and savings stay on the device until you allow them for the AI.
+export const AI_DEFAULT_SOURCES = ['tasks', 'projects', 'career', 'checkins'];
+const KIND = { task: 'tasks', project: 'projects', career: 'career', path: 'career', careerPrep: 'career', learning: 'career', goal: 'savings', month: 'money', note: 'notes' };
+/** The record type of one evidence card, for the AI check. A report that carries spending counts as money. */
+export function sourceOf(b) {
+  const [k, , ...r] = String(b?.source_id || '').split(':');
+  if (k === 'day') return r[0] === 'checkin' ? 'checkins' : r[0] === 'spend' ? 'money' : 'notes';
+  if (k === 'report') return b.computed_facts && 'spent' in b.computed_facts ? 'money' : 'checkins';
+  return KIND[k] || 'unknown';
+}
+/** The record types an answer would send that you haven't allowed for the AI (empty: it may go). */
+export function notAllowedForAi(bundle, aiSources = AI_DEFAULT_SOURCES) { return [...new Set((bundle || []).map(sourceOf).filter(x => !aiSources.includes(x)))]; }
+const NAMES = { money: 'money', savings: 'savings', notes: 'notes', tasks: 'tasks', projects: 'projects', career: 'career', checkins: 'check-ins', unknown: 'other records' };
+
 // ---- the assistant ----
 /**
  * createAssistant({getState, today, provider, settings, store})
@@ -117,6 +132,9 @@ export function createAssistant({ getState, today, provider = localRules, settin
     // The engine alone: local-only mode, no provider, a refused or unsupported question, or nothing to reword.
     if (settings.localOnly || provider.id === 'local' || !provider.complete || ['medical', 'transaction', 'unsupported'].includes(local.intent)) return done(local.response, 'ok', 'local');
     if (restsOnImported(S, local.bundle)) return done(note('This uses rows from a bank statement you imported, which stay on this device, so this is the built-in answer.'), 'ok', 'local');
+    // The app always passes your choice (AI_DEFAULT_SOURCES until you change it); without one, nothing is held back.
+    const held = settings.aiSources ? notAllowedForAi(local.bundle, settings.aiSources) : [];
+    if (held.length) return done(note(`This uses your ${held.map(x => NAMES[x] || x).join(' and ')} records, which you haven\u2019t allowed to go to the AI, so this is the built-in answer.`), 'ok', 'local');
     if (!provider.available()) return done(note('The AI service is not available, so this is the built-in answer.'), 'unavailable', 'local');
     const used = +(store.get(countKey()) || 0);
     if (used >= limit()) return done(note(`You've reached today's limit of ${limit()} AI answers, so this is the built-in answer.`), 'limit', 'local');

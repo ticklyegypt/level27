@@ -1,6 +1,7 @@
 // App shell: header, navigation, router and one shared click handler for every screen.
 import { state, ready, boot, onChange, sync, view, setNet, clearConflict, testHooks, conflictList, resolveConflict } from './core/store.js';
 import { accountMode, accountUnlocked, connectAccount } from './core/account.js';
+import { screenOn } from './core/features.js';
 import { startReminders } from './core/reminders.js';
 import { $, esc } from './ui/dom.js';
 import { icon } from './ui/icons.js';
@@ -18,7 +19,9 @@ import { quickAdd } from './flows/quickadd.js';
 
 const SCREENS = { today, plan, body, money, you, system, intel };
 const NAV = [['today', 'Today', 'today'], ['plan', 'Plan', 'plan'], ['body', 'Body', 'body'], ['money', 'Money', 'money'], ['you', 'You', 'you']];
-export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel'].includes(name) && accountMode()) ? name : 'today', rest }; };
+// Ask (V3) follows its switch (core/features.js): in the account only when the release opens it and you haven't switched it off.
+const featureCtx = () => ({ settings: (ready() && state().settings) || {}, account: accountMode() });
+export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(name === 'system' && accountMode()) && screenOn(name, featureCtx()) ? name : 'today', rest }; };
 export const go = h => { location.hash = h; };
 
 function syncPill() {

@@ -10,15 +10,17 @@ import { pageHead, card, empty, banner, chip } from '../ui/components.js';
 import { openSheet, closeSheet, toast } from '../ui/sheet.js';
 import { SUGGESTED, applyDrafts, answer as engineAnswer } from '../intel/engine.js';
 import { SOURCES, LOCKED_OUT, DEFAULT_SOURCES } from '../intel/contracts.js';
-import { createAssistant, localRules, mockProvider, endpointProvider, liveCheck } from '../intel/assistant.js';
+import { AI_DEFAULT_SOURCES, createAssistant, localRules, mockProvider, endpointProvider, liveCheck } from '../intel/assistant.js';
 import { visibleInsights, setInsightState } from '../intel/insights.js';
 
 export const title = 'Ask Level 27';
 const KEY = 'l27v3-intel', LABEL = { tasks: 'Tasks', money: 'Money', savings: 'Savings', career: 'Career', projects: 'Projects', checkins: 'Check-ins', notes: 'Day notes', health: 'Health and body' };
 const PERIODS = [['auto', 'From the question'], ['today', 'Today'], ['this_week', 'This week'], ['last_week', 'Last week'], ['this_month', 'This month'], ['last_month', 'Last month'], ['this_year', 'This year'], ['last_year', 'Last year'], ['custom', 'Pick dates']];
 // Kept under the demo's own storage key, so it sits with the sample data and is cleared with it.
-const NS = 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
-const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, ...(store.get(KEY + ':prefs') || {}) });
+// Ask's own settings and conversations stay in this browser, apart for the account and the demo.
+const ACCOUNT = typeof document !== 'undefined' && document.body?.dataset?.mode === 'account';
+const NS = ACCOUNT ? 'l27v2:acct:' : 'l27v2:demo:', store = { get: k => { try { return JSON.parse(localStorage.getItem(NS + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(NS + k, JSON.stringify(v)); } catch { /* storage full or off */ } } };
+const loadPrefs = () => ({ sources: DEFAULT_SOURCES, period: 'auto', from: '', to: '', localOnly: true, provider: 'local', retention: 'session', dailyLimit: 20, aiSources: AI_DEFAULT_SOURCES, ...(store.get(KEY + ':prefs') || {}) });
 // The preview's AI key: only you hold it. It is kept in this browser's sample-data storage and cleared with it.
 const aiKey = () => store.get(KEY + ':aikey') || '';
 let prefs = loadPrefs(), conv = loadConv(), busy = null, openWhy = new Set();
@@ -33,9 +35,9 @@ async function aiHeaders() {
   }
   const k = aiKey(); return k ? { 'x-l27-key': k } : {};
 }
-const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI', headers: aiHeaders }) } : {}) };
+const providers = { local: localRules, ...(ACCOUNT ? {} : { mock: mockProvider('faithful', 400) }), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI', headers: aiHeaders }) } : {}) };
 const assistant = createAssistant({ getState: state, today, provider: prefs.localOnly ? localRules : (providers[prefs.provider] || localRules), store,
-  settings: { get localOnly() { return prefs.localOnly; }, get dailyLimit() { return prefs.dailyLimit; }, timeoutMs: 8000 } });
+  settings: { get localOnly() { return prefs.localOnly; }, get dailyLimit() { return prefs.dailyLimit; }, get aiSources() { return prefs.aiSources || AI_DEFAULT_SOURCES; }, timeoutMs: 8000 } });
 
 function loadConv() {
   if (prefs.retention === 'session') return [];
@@ -75,8 +77,9 @@ function settingsCard() {
     <label class="field"><span>Period</span><select class="input" name="period">${PERIODS.map(([k, l]) => `<option value="${k}" ${prefs.period === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <div class="row nowrap" style="gap:8px" ${prefs.period === 'custom' ? '' : 'hidden'} id="iq-custom"><label class="field grow"><span>From</span><input class="input" type="date" name="from" value="${esc(prefs.from)}"></label><label class="field grow"><span>To</span><input class="input" type="date" name="to" value="${esc(prefs.to)}"></label></div>
     <label class="row nowrap" style="gap:8px"><input type="checkbox" name="localOnly" ${prefs.localOnly ? 'checked' : ''}> On this device only (no AI service is called)</label>
-    <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option><option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option><option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
-    ${AI_URL ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" enterkeyhint="done" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-aitest">Test the AI service</button><p class="xs mute">About 17 calls on sample data: speed, usage, the key check and the per-minute limit.</p>' : ''}` : ''}
+    ${AI_URL ? `<fieldset class="col" style="border:0;padding:0;margin:0;gap:6px"><legend class="sm"><b>May go to the AI</b> <span class="mute">(only for questions you ask)</span></legend><div class="row" style="gap:10px">${['tasks', 'projects', 'career', 'checkins', 'money', 'savings', 'notes'].map(k => `<label class="row nowrap" style="gap:6px"><input type="checkbox" name="aisrc" value="${k}" ${(prefs.aiSources || AI_DEFAULT_SOURCES).includes(k) ? 'checked' : ''}> ${esc({ tasks: 'Tasks', projects: 'Projects', career: 'Career', checkins: 'Check-ins', money: 'Money', savings: 'Savings', notes: 'Notes' }[k])}</label>`).join('')}</div><p class="xs mute">Answers that use a type you haven\u2019t ticked are given by the built-in rules. Money from an imported bank statement never goes to the AI.</p></fieldset>` : ''}
+    <label class="field"><span>AI service when allowed</span><select class="input" name="provider" ${prefs.localOnly ? 'disabled' : ''}><option value="local" ${prefs.provider === 'local' ? 'selected' : ''}>None: built-in rules</option>${ACCOUNT ? '' : `<option value="mock" ${prefs.provider === 'mock' ? 'selected' : ''}>Sample AI (test stand-in, no network)</option>`}<option value="workers" ${prefs.provider === 'workers' ? 'selected' : ''} ${AI_URL ? '' : 'disabled'}>Cloudflare Workers AI${AI_URL ? '' : ' (not set up yet)'}</option></select></label>
+    ${AI_URL && !ACCOUNT ? `<div class="row nowrap" style="gap:8px;align-items:flex-end"><label class="field grow"><span>Your AI key</span><input class="input" id="iq-key" type="password" autocomplete="off" enterkeyhint="done" placeholder="${aiKey() ? 'Saved on this device' : 'Paste the key you set up'}"></label><button class="btn sm" type="button" data-act="iq-savekey">Save key</button>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-forgetkey">Forget key</button>' : ''}</div><p class="xs mute">Without your key, the AI service refuses every question and you get the built-in answer.</p>${aiKey() ? '<button class="btn sm ghost" type="button" data-act="iq-aitest">Test the AI service</button><p class="xs mute">About 17 calls on sample data: speed, usage, the key check and the per-minute limit.</p>' : ''}` : ''}
     <label class="field"><span>Keep conversations</span><select class="input" name="retention"><option value="session" ${prefs.retention === 'session' ? 'selected' : ''}>Until I leave this screen</option><option value="7d" ${prefs.retention === '7d' ? 'selected' : ''}>7 days, on this device</option><option value="30d" ${prefs.retention === '30d' ? 'selected' : ''}>30 days, on this device</option></select></label>
     <p class="xs mute">Conversations stay on this device and are never synced. Health and body records are never read. ${AI_URL ? 'Workers AI runs on the free plan with a daily limit; past it, you get the built-in answer.' : 'No AI service is set up in this preview.'}</p>
     <button class="btn ghost sm" type="button" data-act="iq-forget">Forget conversations</button></form>`, { icon: 'lock' });
@@ -90,7 +93,8 @@ export function render(S) {
   const left = card('Conversation', `<div class="col" style="gap:12px" aria-live="polite">${convHtml}</div>${ask}`, { icon: 'spark' });
   const right = card('Evidence', lastMsg ? evidenceList(lastMsg) : empty('list', 'Nothing yet', 'The records behind each answer show here.'), { icon: 'list', id: 'iq-evidence' });
   return pageHead('Ask Level 27', 'Preview of V3 \u00b7 sample data only', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>')
-    + banner('info', 'Preview', prefs.localOnly ? 'This runs on the sample data in this browser. It is not connected to your account, and nothing leaves this device.' : 'This runs on the sample data in this browser and is not connected to your account. With the AI service on, each question and its sample records go to your Cloudflare Worker.')
+    + (ACCOUNT ? banner('lock', 'Your records, on this device', prefs.localOnly || !AI_URL ? 'Answers come from your own records on this device. Nothing is sent anywhere.' : 'Each question, and the record types you allowed for the AI, go to your own Cloudflare Worker. Everything else stays on this device.')
+      : banner('info', 'Preview', prefs.localOnly ? 'This runs on the sample data in this browser. It is not connected to your account, and nothing leaves this device.' : 'This runs on the sample data in this browser and is not connected to your account. With the AI service on, each question and its sample records go to your Cloudflare Worker.'))
     + `<div class="grid">${left}${wide ? right : ''}${insightsCard(S, T)}${settingsCard()}</div>`;
 }
 
@@ -115,7 +119,7 @@ export function bind(root) {
   if (f) f.onsubmit = e => { e.preventDefault(); const v = f.elements.namedItem('q').value; if (!v.trim()) { f.querySelector('.err').hidden = false; return; } ask(v); };
   const s = root.querySelector('#iq-set');
   // The key box sits in this form too: leaving it (as a tap on Save key does on a phone) must not redraw the form and empty it.
-  if (s) s.onchange = e => { if (e?.target?.id === 'iq-key') return; const el = s.elements; prefs = { ...prefs, sources: [...s.querySelectorAll('[name=src]:checked')].map(x => x.value), period: el.namedItem('period').value, from: el.namedItem('from').value, to: el.namedItem('to').value, localOnly: el.namedItem('localOnly').checked, provider: el.namedItem('provider').value, retention: el.namedItem('retention').value }; savePrefs(); saveConv(); rerender(); };
+  if (s) s.onchange = e => { if (e?.target?.id === 'iq-key') return; const el = s.elements; prefs = { ...prefs, sources: [...s.querySelectorAll('[name=src]:checked')].map(x => x.value), period: el.namedItem('period').value, from: el.namedItem('from').value, to: el.namedItem('to').value, localOnly: el.namedItem('localOnly').checked, provider: el.namedItem('provider').value, ...(s.querySelector('[name=aisrc]') ? { aiSources: [...s.querySelectorAll('[name=aisrc]:checked')].map(x => x.value) } : {}), retention: el.namedItem('retention').value }; savePrefs(); saveConv(); rerender(); };
   const d = root.querySelector('#iq-drafts');
   if (d) d.onsubmit = e => { e.preventDefault(); const m = last(), picked = [...d.querySelectorAll('[name=pick]:checked')].map(x => x.value); if (!picked.length) { d.querySelector('.err').hidden = false; return; }
     const edited = m.response.draft_actions.map(x => ({ ...x, title: d.elements.namedItem('t-' + x.id).value, date: d.elements.namedItem('d-' + x.id).value }));
