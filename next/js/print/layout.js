@@ -78,7 +78,7 @@ export function pack(sections, { qr = false, measure = null, pad = null, scale =
     if (!cur || (cur.used + total > room(pages.length - 1) && total <= room(pages.length) && cur.used > room(pages.length - 1) * 0.65)) open();
     for (let b of s.blocks) {
       let h = H(b);
-      if (b.split && b.h > 0 && Math.abs(h - b.h) > 0.5) { const r = h / b.h; b = { ...b, split: { ...b.split, hs: b.split.hs.map(x => x * r), over: pos => b.split.over(pos) * r } }; }
+      if (b.split && b.h > 0 && Math.abs(h - b.h) > 0.5) { const r = h / b.h, sp0 = b.split, over0 = sp0.over; b = { ...b, split: { ...sp0, hs: sp0.hs.map(x => x * r), over: pos => over0(pos) * r } }; } // keep the old split: the new one must not call itself
       // A table that doesn't fit in what is left continues on the next page, its header repeated.
       let first = true;
       while (b.split && cur.used + h > room(pages.length - 1) && b.split.rows.length > 1) {

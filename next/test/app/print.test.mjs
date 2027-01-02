@@ -221,3 +221,20 @@ test('today, tomorrow and past days use the right kind of record', () => {
   assert.ok(tm.tasks.list.some(t => t.title === 'Made-up task number 1'));
   assert.equal(dayModel(S, '2027-03-01', T).head.countdown.left, 92);
 });
+
+test('measured heights: a long table that measures taller than its estimate still splits, in every mode and book', () => {
+  const S = S0(), rows = Array.from({ length: 60 }, (_, i) => [`Row ${i + 1}`, 'x', 'y']);
+  const t = table(['A', 'B', 'C'], rows), secs = [section('t', 'Long table', [t])];
+  for (const r of [0.8, 1.1, 1.4]) {
+    const measure = html => (html === t.html ? t.h * r : null); // the real layout differs from the estimate
+    const pages = pack(secs, { measure }), body = pages.map(p => p.body).join('');
+    assert.ok(pages.length >= 2, 'split across pages');
+    for (const x of rows) assert.equal(body.split(`>${x[0]}<`).length - 1, 1, `${x[0]} printed once`);
+    for (const mode of ['compact', 'standard', 'comprehensive']) {
+      const m = html => html.replace(/<[^>]+>/g, '').length * 0.05 * r + 4;
+      assert.ok(dailyBook(S, T, T, { mode, measure: m }).pages.length >= 1);
+      assert.ok(weeklyBook(S, '2026-12-26', T, { mode, measure: m }).pages.length >= 1);
+      assert.ok(monthlyReport(S, '2026-12', T, { mode, measure: m }).pages.length >= 1);
+    }
+  }
+});
