@@ -74,8 +74,8 @@ function pCommand(m, o, M) {
       ${cd ? `<div class="cb-cd"><b>${esc(cd.left)}</b><span>days left · ${esc(cd.label)}</span><span>${esc(cd.pc)}% · ${esc(cd.blocksLeft)} blocks left${cd.next ? ` · ${esc(cd.next.p)}% on ${esc(shortDate(cd.next.date))}` : ''}</span></div>` : ''}</div>
     ${adapt}
     ${h.level ? `<p class="cb-meta">Level ${esc(h.level.level)} · ${n0(h.level.xp)} XP${h.when === 'past' ? ` · ${n0(h.level.today)} XP that day` : ''}</p>` : ''}
-    ${sect('Main priority', `<div class="cb-line big">${box(m.review && t.main ? !!t.main.done : null)} ${esc(t.main?.title || '')}</div>`)}
-    ${sect('Secondary priorities', (t.second.length ? t.second.slice(0, 3).map(x => `<div class="cb-line">${box(m.review ? !!x.done : null)} ${esc(x.title)}</div>`).join('') : '') + blank(Math.max(0, (k === 'long' ? 1 : 3) - t.second.length)))}
+    ${sect('Main priority', `<div class="cb-line big">${box(t.main?.done ? true : h.when === 'past' && t.main ? false : null)} ${esc(t.main?.title || '')}</div>`)}
+    ${sect('Secondary priorities', (t.second.length ? t.second.slice(0, 3).map(x => `<div class="cb-line">${box(x.done ? true : h.when === 'past' ? false : null)} ${esc(x.title)}</div>`).join('') : '') + blank(Math.max(0, (k === 'long' ? 1 : 3) - t.second.length)))}
     ${h.week.length ? sect('This week’s priorities', `<ol class="cb-ol">${h.week.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`) : ''}
     <div class="cb-cols">${sect('Important reminders', reminders.length ? `<ul class="cb-ul">${reminders.slice(0, 6).map(x => `<li>${x}</li>`).join('')}</ul>` : none('None set for this day.') + blank(2))}
     ${sect('Upcoming deadlines (7 days)', dead.length ? `<ul class="cb-ul">${dead.map(x => `<li>${x}</li>`).join('')}</ul>` : none('Nothing due in the next 7 days.'))}</div>
@@ -141,7 +141,7 @@ function pFaith(m, o) {
 function pCareer(m) {
   const c = m.career, list = xs => xs.length ? `<ul class="cb-ul">${xs.map(x => `<li>${x}</li>`).join('')}</ul>` : none('Nothing recorded yet.');
   return page('career', 'Career and learning', `
-    ${kv([['Career path', esc(c.track || 'Not chosen yet')], ['This week’s step', c.step ? `${box(c.step.done)} ${esc(c.step.step)}` : 'Not set']])}
+    ${kv([['Career path', esc(c.track || 'Not chosen yet')], ['This week’s step', c.step ? `${box(c.step.done ? true : null)} ${esc(c.step.step)}` : 'Not set']])}
     ${sect('Courses and learning', c.learning.length ? table(['Course', 'Kind', 'Progress'], c.learning.map(l => [esc(l.name), esc(l.kind || ''), l.progress != null ? `<span class="cb-prog"><i style="width:${Math.round(l.progress * 100)}%"></i></span> ${Math.round(l.progress * 100)}%` : ''])) : none('No courses in progress.'))}
     <div class="cb-cols">${sect('Skills being developed', list(c.skills.map(s => `${esc(s.name)}${s.level ? ` · level ${esc(s.level)}` : ''}`)))}${sect('Certificates', list(c.certificates.map(s => esc(s.name))))}</div>
     <div class="cb-cols">${sect('Portfolio', list(c.portfolio.map(s => esc(s.name))))}${sect('Job applications', list(c.applications.map(s => `${esc(s.name)}${s.status ? ` · ${esc(s.status)}` : ''}`)))}</div>
@@ -150,7 +150,7 @@ function pCareer(m) {
 }
 function pReview(m) {
   const r = m.review, w = m.head.when, nxt = m.tasks.upcoming.filter(t => t.date === addDays(m.head.date, 1));
-  const lst = xs => xs.map(t => `<div class="cb-line">${box(!!t.done)} ${esc(t.title)}</div>`).join('');
+  const lst = xs => xs.map(t => `<div class="cb-line">${box(t.done ? true : w === 'past' ? false : null)} ${esc(t.title)}</div>`).join('');
   return page('review', 'Evening review', `
     ${sect('Accomplishments', blank(3))}
     <div class="cb-cols">${sect('Completed tasks', r && r.done.length ? lst(r.done) : w === 'future' ? blank(4) : none('None recorded.'))}${sect('Unfinished tasks', r && r.open.length ? lst(r.open) : w === 'future' ? blank(4) : none('None left open.'))}</div>

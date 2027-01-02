@@ -69,7 +69,7 @@ export function openPrintCenter(preset = {}) {
     <div class="err" role="alert" hidden></div>
     <p class="sm mute" id="pc-count"></p>
     <div class="cb-preview" id="pc-prev" aria-label="Print preview"></div></form>`;
-  const foot = `<button class="btn ghost" data-close>Close</button><button class="btn" data-pc="pdf">Save as PDF</button><button class="btn primary" data-pc="print">Print</button>`;
+  const foot = `<button class="btn ghost" data-close>Close</button><button class="btn" data-pc="pdf">Save as PDF</button><button class="btn pri" data-pc="print">Print</button>`;
   openSheet({ title: 'Print Center', wide: true, body, foot, init: el => {
     const f = el.querySelector('#pc');
     const show = () => { const k = f.elements.namedItem('kind').value;
