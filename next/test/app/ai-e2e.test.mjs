@@ -16,7 +16,7 @@ const S = {
   projects: {}, goals: {}, learning: [],
 };
 function storage(m = new Map()) { return { m, get: async k => structuredClone(m.get(k)), put: async (k, v) => { if (typeof k === 'object') for (const [a, b] of Object.entries(k)) m.set(a, structuredClone(b)); else m.set(k, structuredClone(v)); } }; }
-function budgetNs() { const o = new W.AiBudget({ storage: storage() }); let c = Promise.resolve(); const stub = new Proxy({}, { get: (_, n) => a => (c = c.then(() => o[n](a))) }); return { idFromName: x => x, get: () => stub }; }
+function budgetNs() { const o = new W.AiBudget({ storage: storage() }); let c = Promise.resolve(); const stub = { fetch: (u, init) => (c = c.then(() => o.fetch(new Request(u, init)))) }; return { idFromName: x => x, get: () => stub }; }
 // A fake model: "faithful" rewords the draft and cites what it was given; other modes misbehave on purpose.
 const model = (mode = 'faithful') => ({ calls: 0, async run(_, o) { this.calls++; const u = JSON.parse(o.messages[1].content); const refs = u.evidence.map(e => e.source_id);
   if (mode === 'down') throw new Error('upstream connect error');

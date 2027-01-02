@@ -12,7 +12,8 @@ function storage(m = new Map()) { return { m, get: async k => { await tick(); re
 function doNamespace(serial = true) {
   const obj = new AiBudget({ storage: storage() }); let chain = Promise.resolve();
   const call = fn => serial ? (chain = chain.then(fn, fn)) : fn();
-  const stub = new Proxy({}, { get: (_, name) => a => call(() => obj[name](a)) });
+  // Only fetch, like a Durable Object stub of a class that doesn't extend DurableObject: plain method calls would fail.
+  const stub = { fetch: (u, init) => call(() => obj.fetch(new Request(u, init))) };
   return { obj, idFromName: n => n, get: () => stub };
 }
 const ai = (reply = { answer: 'In short: 3 tasks are open.', evidence_refs: ['task:t1'] }, usage = { prompt_tokens: 500, completion_tokens: 60 }, delay = 5) => ({ calls: 0, async run(model, o) { this.calls++; this.last = { model, o }; await new Promise(r => setTimeout(r, delay)); return { response: JSON.stringify(reply), usage }; } });
@@ -115,3 +116,8 @@ test('an exhausted Workers AI allowance is passed on as a limit; an outage as a 
 });
 test('a model reply that is not JSON is refused', async () => { assert.equal((await handle(req(good), env0({ AI: { run: async () => ({ response: 'Sure! Here you go' }) } }))).status, 502); });
 test('the estimate: a typical question costs about 13 Neurons, so 6,000 a day is roughly 450 questions', () => { const n = estimateNeurons(1500, 200); assert.ok(n >= 12 && n <= 14, String(n)); });
+
+test('an error inside still answers with CORS headers, so the app gets a reply and not a network failure', async () => {
+  const env = env0({ BUDGET: { idFromName: n => n, get: () => ({ fetch: async () => { throw new Error('boom'); } }) } });
+  const r = await handle(req(good), env); assert.equal(r.status, 500); assert.equal(r.headers.get('Access-Control-Allow-Origin'), ORIGIN); assert.equal(env.AI.calls, 0);
+});
