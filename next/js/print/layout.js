@@ -27,15 +27,15 @@ const cellLines = (c, w) => String(c).split(/<br\s*\/?>/).reduce((n, part) => n 
 export const rowH = (r, n) => Math.max(MM.row, Math.max(...r.map(c => cellLines(c, MM.width / Math.max(1, n)))) * 4.1 + 3.2);
 export const table = (head, rows, cls = '') => {
   const html = rs => `<table class="cb-t ${cls}"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rs.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  const hs = rows.map(r => rowH(r, head.length));
-  return { html: html(rows), h: MM.head + hs.reduce((a, b) => a + b, 0) + 1, split: { rows, hs, part: (rs) => html(rs), over: () => MM.head + 1 } };
+  const hs = rows.map(r => rowH(r, head.length)), keep = rows.map(r => /^<b>/.test(String(r[0])) && r.slice(1).every(c => c === '')); // a group heading stays with its first row
+  return { html: html(rows), h: MM.head + hs.reduce((a, b) => a + b, 0) + 1, split: { rows, hs, keep, part: (rs) => html(rs), over: () => MM.head + 1 } };
 };
 export const sect = (title, ...body) => {
   const parts = join(body.flat()), b = cat(parts), out = el(`<section class="cb-sec"><h3>${esc(title)}</h3>${b.html}</section>`, MM.h3 + MM.gap + b.h);
   const ti = parts.findIndex(x => x.split);
   if (ti >= 0 && parts.filter(x => x.split).length === 1) { // the section's table can continue on the next page
     const pre = cat(parts.slice(0, ti)), post = cat(parts.slice(ti + 1)), t = parts[ti].split;
-    out.split = { rows: t.rows, hs: t.hs,
+    out.split = { rows: t.rows, hs: t.hs, keep: t.keep,
       part: (rs, pos) => `<section class="cb-sec"><h3>${esc(title)}${pos.first ? '' : ' (continued)'}</h3>${pos.first ? pre.html : ''}${t.part(rs, pos)}${pos.last ? post.html : ''}</section>`,
       over: pos => MM.h3 + MM.gap + (pos.first ? pre.h : 0) + t.over(pos) + (pos.last ? post.h : 0) };
   }
@@ -84,11 +84,12 @@ export function pack(sections, { qr = false, measure = null, pad = null, scale =
       while (b.split && cur.used + h > room(pages.length - 1) && b.split.rows.length > 1) {
         const sp = b.split, mid = { first, last: false }, left = room(pages.length - 1) - cur.used - sp.over(mid); let k = 0, acc = 0;
         while (k < sp.rows.length - 1 && acc + sp.hs[k] <= left) acc += sp.hs[k++];
+        while (k > 0 && sp.keep?.[k - 1]) acc -= sp.hs[--k]; // never end a page on a group heading
         const leftShare = left / room(pages.length - 1);
         if (k >= 3 && leftShare > 0.18) { if (!cur.keys.includes(s.key)) { cur.keys.push(s.key); cur.titles.push(s.title); } cur.parts.push(sp.part(sp.rows.slice(0, k), mid)); cur.used += sp.over(mid) + acc; first = false; }
         else if (cur.used === 0) break;
         open();
-        const rest = { ...sp, rows: sp.rows.slice(k), hs: sp.hs.slice(k) }, pos = { first, last: true };
+        const rest = { ...sp, rows: sp.rows.slice(k), hs: sp.hs.slice(k), keep: sp.keep?.slice(k) }, pos = { first, last: true };
         b = { html: rest.part(rest.rows, pos), h: rest.over(pos) + rest.hs.reduce((a, x) => a + x, 0), split: rest }; h = b.h;
       }
       if (cur.used + h > room(pages.length - 1) && cur.used > 0) open();

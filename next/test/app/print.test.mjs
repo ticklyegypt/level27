@@ -238,3 +238,13 @@ test('measured heights: a long table that measures taller than its estimate stil
     }
   }
 });
+
+test('a group heading row (Personal, SpaceCo) never ends a page without its first task', () => {
+  const rows = [];
+  for (const g of ['Personal', 'SpaceCo']) { rows.push([`<b>${g}</b>`, '', '']); for (let i = 0; i < 20; i++) rows.push([`${g} task ${i + 1}`, 'x', 'y']); }
+  const t = table(['Task', 'B', 'C'], rows);
+  for (let pre = 0; pre < 240; pre += 7) {
+    const pages = pack([section('p', 'Pre', [{ html: '<p>pre</p>', h: pre }]), section('t', 'Tasks', [t])]);
+    for (const p of pages) assert.doesNotMatch(p.body, /<tr><td><b>[^<]+<\/b><\/td>(<td><\/td>)+<\/tr><\/tbody>/, `a heading left alone at the foot of a page (pre ${pre})`);
+  }
+});
