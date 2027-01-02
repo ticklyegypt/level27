@@ -74,7 +74,9 @@ export async function boot(o = {}) {
   if (o.transport && sync.net === 'online') { await eng.flush(); await eng.pull(); list = await allRecords(); }
   if (o.transport && !list.length) throw new Error('No account records available. Reconnect and sign in again; no sample data has been imported.');
   if (!o.transport && !list.length) {
-    const start = o.start || oldPreviewData() || seed();
+    // A private trial (noSeed) never starts from sample data: it starts only from the copy you picked.
+    const start = o.start || (o.noSeed ? null : oldPreviewData() || seed());
+    if (!start) throw new Error('No copy loaded yet.');
     const net = sync.net; sync.net = 'online';
     await srv.importRows([...toRecords(start).values()]); await eng.pull(); sync.net = net;
     list = await allRecords();

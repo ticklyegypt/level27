@@ -2,6 +2,7 @@
 import { state, ready, boot, onChange, sync, view, setNet, clearConflict, testHooks, conflictList, resolveConflict } from './core/store.js';
 import { accountMode, accountUnlocked, connectAccount } from './core/account.js';
 import { screenOn } from './core/features.js';
+import { isTrial, startTrial, trialBanner, deleteTrial } from './flows/trial.js';
 import { startReminders } from './core/reminders.js';
 import { $, esc } from './ui/dom.js';
 import { icon } from './ui/icons.js';
@@ -34,7 +35,7 @@ function syncPill() {
 }
 function header(S) {
   const L = levelOf(totalXP(S.days));
-  $('#top').innerHTML = `<div class="in"><a href="#/today" class="brand" style="text-decoration:none;color:inherit" aria-label="Level 27, Today">LEVEL <b>27</b></a>${accountMode() ? '<span class="demo-tag">Account</span>' : '<span class="demo-tag" title="Sample data only. Your real account is not connected.">Demo</span>'}<div class="right row nowrap" style="gap:10px">${syncPill()}<span class="lvl" aria-label="Level ${L.l}, ${Math.round(L.p * 100)}% to the next">LVL ${L.l}<span class="bar"><i style="width:${Math.round(L.p * 100)}%"></i></span></span></div></div>`;
+  $('#top').innerHTML = `<div class="in"><a href="#/today" class="brand" style="text-decoration:none;color:inherit" aria-label="Level 27, Today">LEVEL <b>27</b></a>${accountMode() ? '<span class="demo-tag">Account</span>' : isTrial() ? '<span class="demo-tag" title="A copy of your records, on this device only. Nothing is sent.">Private trial</span>' : '<span class="demo-tag" title="Sample data only. Your real account is not connected.">Demo</span>'}<div class="right row nowrap" style="gap:10px">${syncPill()}<span class="lvl" aria-label="Level ${L.l}, ${Math.round(L.p * 100)}% to the next">LVL ${L.l}<span class="bar"><i style="width:${Math.round(L.p * 100)}%"></i></span></span></div></div>`;
 }
 function nav(r) {
   $('#nav').innerHTML = NAV.map(([k, l, ic]) => `<a href="#/${k}" ${r.name === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span></a>`).join('') + (accountMode() ? '' : `<hr class="extra"><a class="extra" href="#/system" ${r.name === 'system' ? 'aria-current="page"' : ''}>${icon('palette')}<span>Design system</span></a>`);
@@ -64,6 +65,7 @@ let lastRoute = '';
 export function render() {
   const r = route(), main = $('#main'), key = location.hash;
   if (accountMode() && !accountUnlocked()) return;
+  if (isTrial() && !ready()) return; // the trial's own start page stays until a copy is loaded
   if (!ready()) { nav(r); main.innerHTML = `<div class="page-head"><div class="skel" style="height:34px;width:45%"></div></div>${skeleton(2)}${skeleton(4)}${skeleton(3)}`; return; }
   const S = state(); header(S); nav(r);
   if (view.loading) { main.innerHTML = `<div class="page-head"><div class="skel" style="height:34px;width:45%"></div></div>${skeleton(2)}${skeleton(4)}${skeleton(3)}`; return; }
@@ -73,6 +75,7 @@ export function render() {
   if (sync.state === 'error') top += banner('alert', 'Some changes are not in your account yet', `They're saved on this device (${sync.queued} waiting). Reason: ${sync.error}`, '<button class="btn sm" data-act="sync-retry">Send again</button>', 'danger');
   if (sync.conflict || sync.conflicts) top += banner('info', sync.conflict ? `${sync.conflict.what} was changed on two devices` : `${sync.conflicts} change${sync.conflicts === 1 ? '' : 's'} from two devices to look at`, sync.conflict?.note || 'Both versions are kept until you pick.', `${sync.conflicts ? '<button class="btn sm" data-act="conflict-review">Review</button>' : ''}<button class="btn ghost sm" data-act="conflict-ok">OK</button>`, 'ok');
   if (accountMode()) top += pushBanner();
+  if (isTrial()) top += trialBanner();
   main.innerHTML = top + SCREENS[r.name].render(S, r);
   bindScreen(r); if (key === lastRoute) scrollTo(0, y); else { scrollTo(0, 0); lastRoute = key; main.focus({ preventScroll: true }); }
   document.title = `${SCREENS[r.name].title || 'Level 27'} · Level 27`;
@@ -89,6 +92,7 @@ export const ACTIONS = {
     openSheet({ title: 'Changes from two devices', wide: true, body: cs.length ? cs.map(c => `<section class="card flat" style="margin-bottom:10px"><b>${esc(c.col === 'days' ? 'The day ' + c.id : c.col + ' ' + c.id)}</b><p class="xs mute">Saved on ${new Date(c.at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' })}</p>${c.fields.map(f => `<div class="kv"><span>${esc(f)}</span><b>This device: ${show(c.device?.[f])} · Account: ${show(c.server?.[f])}</b></div>`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm" data-keep="device" data-op="${esc(c.op_id)}">Keep this device’s</button><button class="btn ghost sm" data-keep="account" data-op="${esc(c.op_id)}">Keep the account’s</button></div></section>`).join('') : '<p class="mute sm">Nothing to look at. Everything was combined.</p>',
       init: el => el.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => { try { await resolveConflict(b.dataset.op, b.dataset.keep); closeSheet(true); toast('Kept'); } catch(e) { toast(e.message); } }) }); },
   'quick-add': () => quickAdd(),
+  'trial-delete': () => openSheet({ title: 'Delete this copy?', body: '<p>The copy of your records is removed from this browser. Your account is not touched.</p>', foot: '<button class="btn ghost" data-close>Keep it</button><button class="btn danger grow" id="tr-del">Delete this copy</button>', init: el => { el.querySelector('#tr-del').onclick = async () => { await deleteTrial(); location.href = location.pathname + '?trial=1'; }; } }),
   'push-fix': () => import('./flows/settings.js').then(m => m.remindersSheet()),
   'push-skip': async () => { (await import('./core/push.js')).notHere(); pushNote = null; render(); toast('No notification warning on this device. You can turn them on any time in You > Reminders.'); },
 };
@@ -103,7 +107,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if (typeof navigator !== 'undefined' && navigator.serviceWorker?.addEventListener) navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'l27-push-changed') checkPush(true); });
 $('#fab').innerHTML = icon('plus'); $('#fab').onclick = () => { if (ready() && (!accountMode() || accountUnlocked())) quickAdd(); };
 render();
-(accountMode() ? connectAccount() : boot()).then(() => { if (ready()) { render(); if(!accountMode()) { startReminders(); agent.agentTick(); setInterval(agent.agentTick, 60000); } else checkPush(true); } else if(accountMode()) addEventListener('online',()=>{if(ready()) render();}); }).catch(e => { view.failed = true; $('#main').innerHTML = banner('alert', 'Level 27 could not open its storage', `This browser refused it (${String(e?.message || e)}). Private windows sometimes do this.`, '', 'danger'); });
+(accountMode() ? connectAccount() : isTrial() ? new Promise(r => startTrial($('#main'), r)) : boot()).then(() => { if (ready()) { render(); if(!accountMode()) { startReminders(); agent.agentTick(); setInterval(agent.agentTick, 60000); } else checkPush(true); } else if(accountMode()) addEventListener('online',()=>{if(ready()) render();}); }).catch(e => { view.failed = true; $('#main').innerHTML = banner('alert', 'Level 27 could not open its storage', `This browser refused it (${String(e?.message || e)}). Private windows sometimes do this.`, '', 'danger'); });
 // Hooks for the layout test page (same preview, demo data only).
 if (!accountMode()) window.L27_TEST = testHooks();
 

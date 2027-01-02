@@ -286,5 +286,18 @@ export async function runInteractionTests(frame, log) {
     await go('#/you'); ok($('[data-v6=entry]'), 'entry did not come back'); ok(data().settings.features.whatIf === true); await go('#/sim'); ok(w.document.title.startsWith('What if'), 'screen did not come back'); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   await H().setNet('online'); await H().reset(); H().pinClock?.(null);
+  // Runs last, after the isolation check: the private trial keeps its own storage, then deletes it.
+  await test('Private trial: a backup opens in its own storage with a banner, requests to other sites are refused, and Delete this copy removes it', async () => {
+    const text = typeof H().exportDemo === 'function' ? H().exportDemo() : null; ok(text, 'no backup text');
+    const old = w.document; w.location.href = 'index.html?trial=1'; for (let i = 0; i < 80 && w.document === old; i++) await wait(100); await wait(600);
+    ok($('#tr-f'), 'trial start page missing'); ok(!H()?.ready?.(), 'trial opened with data before a file was picked');
+    const dt = new w.DataTransfer(); dt.items.add(new w.File([text], 'backup.json', { type: 'application/json' })); const inp = $('#tr-f'); inp.files = dt.files; inp.dispatchEvent(new w.Event('change'));
+    for (let i = 0; i < 80 && !H()?.ready?.(); i++) await wait(100); await wait(400);
+    ok(/Private trial/.test($('.demo-tag')?.textContent || ''), 'no Private trial tag'); ok($('[data-act=trial-delete]'), 'no trial banner');
+    let threw = false; try { await w.fetch('https://example.com/'); } catch { threw = true; } ok(threw, 'a request to another site was not refused');
+    const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.some(n => n.startsWith('l27v2-trial')), 'no trial store');
+    await click('[data-act=trial-delete]'); const old2 = w.document; await click('#tr-del'); for (let i = 0; i < 80 && w.document === old2; i++) await wait(100); await wait(600);
+    ok($('#tr-f'), 'start page did not come back'); ok((await w.indexedDB.databases()).every(d => !d.name.startsWith('l27v2-trial')), 'trial storage left behind');
+    w.location.href = 'index.html#/today'; await wait(1500); });
   return results;
 }

@@ -52,6 +52,13 @@ with that part's own settings.
 | Tried on a copy of your real records, on your device only | no | no | no | no | no |
 | Connection verified on your devices | — | no | — | — | — |
 
+## Private trial (built Jan 2 evening)
+For the gate "tried on a copy of your real records, on your device only": open the preview with `?trial=1`, pick the
+backup file from You > Back up your account, and V3 to V7 run on that copy in this browser only. It has its own
+storage (`l27v2-trial`), never mixes with the demo's sample data, never signs in or syncs, never uses the cloud AI,
+and the page refuses any request to another site. A banner stays on every screen, and Delete this copy removes it.
+Nothing of it reaches your account. Using it needs your own backup file, so it's your choice when to try it.
+
 ## Order proposed
 1. V2 release (4 steps, in progress), then a week of use.
 2. V3 in the account, built-in answers only; then the AI service through your sign-in, after the Worker change.
