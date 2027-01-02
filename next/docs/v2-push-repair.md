@@ -14,7 +14,7 @@ sheet still said "On", because it only looked at the browser's copy. No reminder
 - **No duplicates:** one row per device. When a device's subscription is renewed, its older row is removed.
 - **Warning:** "Notifications are off on this device" at the top of every screen, with Turn on and Not on this device.
   A failed reconnect shows its reason there and in Reminders.
-- **Status in You > Reminders:** connection state, last notification delivered here, the last failure, and the last
+- **Status in You > Reminders:** connection state, the last reminder the push service accepted for this device (sent, not a receipt from the phone), the last failure, and the last
   automatic reconnect or failed one.
 
 ## On the server (needs your yes, not live)
@@ -26,3 +26,14 @@ sheet still said "On", because it only looked at the browser's copy. No reminder
   when, is unchanged. Checks: `test/app/push-claim-release.test.mjs`. Undo: deploy `push-v4-next/rollback-live-v3.ts`
   (the function live now), then, if wanted, `3-rollback.sql`.
 - Order: database change first (after a verified backup), then the function, then a 15-minute watch.
+
+## Limits on retries (your requirements, Jan 2, 7:30 PM)
+- A reminder is only due within 15 minutes of its time, so a freed reminder is tried at most about 3 times (one per
+  5-minute run) and is never sent hours or days late.
+- Each run works out what is due from the records as they are then, so a task completed, deleted or archived in the
+  meantime is not retried.
+- The claim is taken before sending, and a claim already taken is skipped, so two runs at the same time never both send.
+- Stored per device: two times and a status number. No reminder text.
+- "Accepted by the push service" means Google (or another browser's service) took it; it is not a receipt from the
+  phone. A receipt would need the phone to report back, which is a separate change.
+- Pending, not passed: a real automatic repair on the phone.

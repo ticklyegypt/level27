@@ -94,3 +94,16 @@ test('a failed recovery stays visible: the last check is kept on the device with
   const f = setup({ browserSub: 'good', offline: true }); f.store.set('l27.push.lastCheck', JSON.stringify(l)); await run(f);
   assert.deepEqual(lastCheck(), l, 'an offline check does not hide the last real result');
 });
+test('manual Turn off is never overridden, even with a dead subscription left in the browser', async () => {
+  const e = setup({ browserSub: 'dead', server: [], want: '0' }), o = await run(e);
+  assert.equal(o.state, 'chosen-off'); assert.deepEqual(e.calls, []); assert.deepEqual(e.rows, []);
+});
+test('blocked permission is never overridden, whatever this device chose before', async () => {
+  for (const want of ['1', undefined]) { const e = setup({ permission: 'denied', browserSub: 'dead', server: [], want }), o = await run(e);
+    assert.equal(o.state, 'blocked'); assert.deepEqual(e.calls, []); assert.deepEqual(e.rows, []); }
+});
+test('the Reminders wording says accepted by the push service, never received or delivered', async () => {
+  const fs = await import('node:fs'), src = fs.readFileSync(new URL('../../js/flows/settings.js', import.meta.url), 'utf8');
+  const part = src.slice(src.indexOf('async function liveReminders'), src.indexOf('export function remindersSheet'));
+  assert.match(part, /accepted by the push service/); assert.doesNotMatch(part, /delivered|received/i);
+});
