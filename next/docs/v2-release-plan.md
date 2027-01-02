@@ -1,5 +1,10 @@
 # V2 release plan (prepared Jan 2, 2027, for your approval)
 
+Progress (Jan 2): step 1 done, l27-link deployed at 7:17 AM Cairo, unused by the app. Linking database part
+(`db/link/`, found missing from the live Part A) applied at about 2:36 PM Cairo after a checked server backup: 3-check 7 of 7,
+and records, accounts, access rules, scheduled jobs, change log and reminder devices unchanged
+(`db/link/live-run-2027-01-02.txt`). Linking stays off in the app (linkV2) until the real-device security tests pass.
+
 The live app (level27.ticklyegypt.com) already runs V2 from `main` (commit 16a810e, the signed-in V2 that went live on
 Jan 1). This release adds the stabilization branch on top. **Nothing below has been done.** Each step waits for your yes,
 one at a time, and each has its own check and its own undo.
