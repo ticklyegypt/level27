@@ -5,7 +5,7 @@ import { createSync, openStore, merge, backoff } from '../../js/sync/engine.js';
 import { pgTransport } from './transport-pg.mjs';
 
 const DBNAME = process.argv[2] || 'l27sync';
-const pool = new pg.Pool({ host: '/tmp/pgt', port: 55432, user: 'postgres', database: DBNAME, max: 20 });
+const pool = new pg.Pool({ host: process.env.PGHOST || '/tmp/pgt', port: +(process.env.PGPORT || 55432), user: process.env.PGUSER || 'postgres', password: process.env.PGPASSWORD, database: DBNAME, max: 20 });
 const U = 'aaaaaaaa-0000-0000-0000-000000000001';
 let pass = 0, fail = 0;
 const check = (name, cond, got) => { if (cond) { pass++; console.log('pass  ' + name); } else { fail++; console.log('FAIL  ' + name + '  got: ' + JSON.stringify(got)); } };

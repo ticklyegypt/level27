@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
-const pool = new pg.Pool({ host: '/tmp/pgt', port: 55432, user: 'postgres', database: process.env.L27_DB || 'l27v3' });
+const pool = new pg.Pool({ host: process.env.PGHOST || '/tmp/pgt', port: +(process.env.PGPORT || 55432), user: process.env.PGUSER || 'postgres', password: process.env.PGPASSWORD, database: process.env.L27_DB || 'l27v3' });
 const A = 'aaaaaaaa-0000-0000-0000-000000000001', B = 'bbbbbbbb-0000-0000-0000-000000000002';
 async function as(role, uid, sql, args) { const c = await pool.connect(); try { await c.query('begin'); if (uid) await c.query("select set_config('request.jwt.claim.sub', $1, true)", [uid]); await c.query(`set local role ${role}`); const r = await c.query(sql, args); await c.query('commit'); return r.rows; } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); } }
 // A stand-in for supabase-js: rpc() runs the real function as the given role.
