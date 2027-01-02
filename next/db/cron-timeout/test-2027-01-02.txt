@@ -1,0 +1,9 @@
+apply:
+1|l27-reminders|*/5 * * * *|t|t
+apply again (must refuse):
+not as expected, so nothing was changed.
+undo:
+1|l27-reminders|t|t
+undo again (must refuse):
+not as expected, so nothing was changed.
+after undo: all 3 jobs byte-identical to before
