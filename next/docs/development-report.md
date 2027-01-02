@@ -59,19 +59,31 @@ Found and fixed during these runs:
 - **Android companion and widget:** Kotlin source that reads steps and sleep from Health Connect, read only, with **no internet permission**. It shares a file you import in Body → Import, so a value you typed still wins. The widget shows the countdown and today's steps. **This code has never been compiled:** the Android SDK can't be downloaded here.
 
 ## Workers AI: your checks before it touches your account
-**Deployed Jan 2** at `level27-ai.ticklyegypt.workers.dev`, Free plan, previews only. **No key is set yet, so it refuses every question.** Live checks so far (no AI used): a request from outside the previews was refused (403); a question from the V3 preview without a key was refused (401) and the built-in answer took over with a plain note. "Tested" below means
-tested against the Worker's own code with a stand-in Workers AI, no network.
+**Live since Jan 2** at `level27-ai.ticklyegypt.workers.dev`, Free plan, previews only, with your dedicated key set. "Tested" below means tested against the Worker's own code with a stand-in Workers AI; "**Verified live**" means seen on Cloudflare itself, from your phone.
+
+**Live test, Jan 2 at 6:58 AM Cairo (Android Chrome, V3 preview, sample data):**
+- Key check: requests with no key or a wrong key were refused (401).
+- Answers: 4 of 4 came back, 3,408 ms on average in the browser (676 ms of that is the model's own time; the rest is the phone's network), about 2 Neurons each.
+- Per-minute limit: of 12 sent at once, 6 answered and 6 were held back, so the 10-a-minute cap held on Cloudflare.
+- Today so far: 41 calls, 131 Neurons of the 6,000 daily cap (the earlier failed runs count as calls but cost almost nothing).
+
+**Fixed on the way there (all on V3, carried to V4 to V7):**
+1. On a phone, tapping Save key emptied the key box before it was read, so the key was never saved.
+2. The Worker called the budget store in a way Cloudflare only allows for a different kind of class, and the crash came back without CORS headers, so the phone saw "Failed to fetch". It now uses the store's fetch interface, and every error keeps its headers.
+3. The model call asked for a JSON mode that needs a schema. It now asks for JSON in the prompt and reads it from the reply.
+4. The model, Llama 3.2 3B, was retired by Cloudflare on Nov 20, 2026. It's now **IBM Granite 4.0 H Micro**, which also reports its real Neuron count.
+5. The test now waits a minute between runs, because one run uses a whole minute's questions.
 
 | Your check | Where it stands |
 |---|---|
-| Unauthorized requests can't use your allowance | **Tested.** Every request needs your own preview key (a Worker secret you set, never in the page) or, later, your Supabase sign-in token for your user id, with its signature, expiry, project and role checked. Origin is only an extra filter. Missing, wrong, expired, other-user, other-project, anon-key, changed and unsigned tokens are all refused before any AI call. |
-| Simultaneous requests against the daily budget | **Tested with a stand-in.** The count lives in a Durable Object (Free plan), which handles one request at a time: 200 requests at once against a 150-call day let exactly 150 through. The same burst against a plain KV counter went over, so KV was dropped. Also 10 calls a minute, and the code can't go above 9,000 Neurons. **Still to do on Cloudflare itself** after deploy. |
+| Unauthorized requests can't use your allowance | **Tested, and verified live** for a missing and a wrong key. Every request needs your own preview key (a Worker secret you set, never in the page) or, later, your Supabase sign-in token for your user id, with its signature, expiry, project and role checked. Origin is only an extra filter. Missing, wrong, expired, other-user, other-project, anon-key, changed and unsigned tokens are all refused before any AI call. |
+| Simultaneous requests against the daily budget | **Tested with a stand-in, verified live for the minute limit.** The count lives in a Durable Object (Free plan), which handles one request at a time: 200 requests at once against a 150-call day let exactly 150 through. The same burst against a plain KV counter went over, so KV was dropped. Live, 12 at once gave 6 answers and 6 held back (the other 4 of that minute's 10 were the test's own answers). The code can't go above 9,000 Neurons. |
 | Answer accuracy against Level 27's own calculations | **Tested.** The AI only rewords the built-in answer. For every suggested question, the checked answer used only the built-in answer's numbers, and drafts always come from the built-in engine. |
 | Exhausted quota, outages, invalid replies | **Tested.** Each ends in the built-in answer with a plain note: quota, outage, not JSON, invented numbers, claimed actions, missing key. |
 | Local engine works on its own | **Tested.** On this device only (the default) sends nothing; a built-in answer takes about 0.08 ms. |
 | No private information sent without permission | **Tested.** Only the question, the draft answer and the evidence cards go out. Health fields and day notes never do, and a source you turned off isn't sent. Nothing is sent unless you switch off "On this device only". |
 | Billing stays off | **Your dashboard step** (the API can't read billing): Workers & Pages, Plans says Free; Manage Account, Billing shows no paid subscription. |
-| Speed and average compute | **After your key.** The Ask screen's **Test the AI service** button runs about 17 calls on sample data and shows answer time, Neurons, the key check and the per-minute limit. The Worker reports each call's time and Neurons, and `GET /usage` gives today's averages. Estimate: about 13 Neurons a question, so 6,000 a day is about 450 questions. |
+| Speed and average compute | **Verified live.** About 3.4 seconds per answer on your phone, 0.7 seconds of it the model's own time, and about 2 Neurons a question. The 150-calls-a-day cap comes long before the 6,000-Neuron cap (150 questions is about 300 Neurons, 3% of the free 10,000). |
 
 ## V3 additions (Jan 2)
 - "What should I do first today?" ranks open tasks with the reason for each. It reads only and moves nothing.
@@ -132,7 +144,7 @@ Each step is free. None is needed for the live app to keep working. I've done ev
 
 **Previews (to review V2–V4 on a phone)**
 1. ~~Cloudflare Pages project~~ **Done Jan 2.** Connected through the Cloudflare connector; previews are live (links above).
-2. *(Optional, for V3's AI answers)* **Your dedicated AI key.** The Worker is deployed. Make up a key used only for this (24+ characters, not your backup key, Supabase keys or Cloudflare login), add it to the Worker as the secret `PREVIEW_KEY`, paste it into the V3 preview's Ask settings, then tap Test the AI service. Also check billing: Workers & Pages, Plans says Free, and Billing shows no paid subscription. Don't add a payment method, so the free limit stays a hard stop.
+2. ~~Your dedicated AI key~~ **Done Jan 2**, and the live test passed. **Still yours:** check billing in the Cloudflare dashboard: Workers & Pages, Plans says Free, and Billing shows no paid subscription. Don't add a payment method, so the free limit stays a hard stop.
 
 **V2 account features (each needs your yes before I'd touch production)**
 3. **Deploy the new reminder function** (`push/index.ts` → `l27-push`), then turn on `pushV2` in `config.js`. Optional: set `L27_CRON_SECRET` and the matching header in the nightly job.
