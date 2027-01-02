@@ -1,4 +1,5 @@
-pass  Stand-in looks like the live project (Part A 4a-4c in place, no linking yet)
+# Stand-in with live steps 4a-4c and Part B (as the live project: v2-part-a, v2-part-b)
+pass  Stand-in looks like the live project (Part A 4a-4c and Part B in place, no linking yet)
 == Backup first
 pass  Fresh backup made and all 4 checks true
 == Migration
@@ -55,5 +56,68 @@ pass  Rollback leaves records as they were
 pass  Rollback leaves scheduled jobs as they were
 pass  Nothing of linking is left, and the version line is gone
 pass  Backups are all still there after the rollback
+pass  Part B's version line is still there
 pass  The migration can be applied again after a rollback
-48 passed, 0 failed
+49 passed, 0 failed
+
+# Stand-in with live steps 4a-4c only
+pass  Stand-in looks like the live project (Part A 4a-4c and Part B in place, no linking yet)
+== Backup first
+pass  Fresh backup made and all 4 checks true
+== Migration
+pass  Migration runs and is saved
+pass  Records unchanged by the migration
+pass  Scheduled jobs unchanged
+pass  Accounts unchanged
+pass  Migration can run twice with no error
+pass  Version recorded once
+pass  Read-only check: all 7 lines true
+== Guard
+pass  A record change during the migration stops it and nothing is saved
+pass  ... the record is as it was
+== Row security and access
+pass  Signed-out devices can't read link requests
+pass  Signed-in devices can't read link requests
+pass  Signed-in devices can't add link requests directly
+pass  Signed-in devices can't read or clear wrong-code times
+pass  Signed-out devices can't approve
+pass  Signed-out devices can't redeem
+pass  Signed-in devices can't redeem
+== The link itself
+pass  A signed-out device gets a 6-digit code
+pass  Only fingerprints are stored, never the code or the secret
+pass  The code lasts 5 minutes
+pass  Before approval, redeem gives no account
+pass  The signed-in device approves the code
+pass  The same code can't be approved again (by anyone)
+pass  Redeem gives the approving account, once
+pass  A second redeem of the same secret gives nothing
+pass  The same secret can't ask for a new code
+pass  A malformed request is refused
+pass  A wrong secret gives nothing
+== Expiry
+pass  An expired code can't be approved
+pass  An approved code that expired can't be redeemed
+== Rate limits
+pass  The 5th wrong code is still counted
+pass  After 5 wrong codes, approving is locked for 15 minutes, even with the right code
+pass  The lock is per account: another account can still approve
+pass  After 15 minutes the lock lifts
+pass  At most 20 codes wait at once: the 21st is refused
+pass  Once they expire, new codes work again
+== Two redeems at the same moment
+pass  Exactly one of two simultaneous redeems gets the account
+== Existing sign-in and records still work
+pass  A signed-in device still reads its own records
+pass  ... and not another account's
+pass  A signed-in save through l27_put still works
+pass  Records are only the ones saved in this test
+== Rollback
+pass  Rollback runs
+pass  Rollback leaves records as they were
+pass  Rollback leaves scheduled jobs as they were
+pass  Nothing of linking is left, and the version line is gone
+pass  Backups are all still there after the rollback
+pass  Part B's version line is still there
+pass  The migration can be applied again after a rollback
+49 passed, 0 failed
