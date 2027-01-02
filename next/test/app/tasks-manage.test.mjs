@@ -231,5 +231,5 @@ test('the app: a delete made on another device is pulled in and the task leaves 
 
 test('the offline copy lists the two new files, with a new cache name', () => {
   const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /"\.\/js\/flows\/taskmenu\.js"/); assert.match(sw, /"\.\/js\/calc\/taskops\.js"/); assert.match(sw, /l27v2-preview-21/);
+  assert.match(sw, /"\.\/js\/flows\/taskmenu\.js"/); assert.match(sw, /"\.\/js\/calc\/taskops\.js"/); assert.ok(+sw.match(/l27v2-preview-(\d+)/)[1] >= 21, 'cache name moved on');
 });
