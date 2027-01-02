@@ -12,7 +12,7 @@ const COLS = {
   debit: ['debit', 'withdrawal', 'withdrawals', 'money out', 'paid out', 'مدين', 'سحب'],
   credit: ['credit', 'deposit', 'deposits', 'money in', 'paid in', 'دائن', 'إيداع', 'ايداع'],
 };
-function cells(line, sep) { const out = []; let cur = '', q = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; } else if (c === '"') q = true; else if (c === sep) { out.push(cur.trim()); cur = ''; } else cur += c; } out.push(cur.trim()); return out; }
+export function cells(line, sep) { const out = []; let cur = '', q = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; } else if (c === '"') q = true; else if (c === sep) { out.push(cur.trim()); cur = ''; } else cur += c; } out.push(cur.trim()); return out; }
 /** A money value: "1,250.50", "-300", "(300)", "300 EGP", "EGP 300-". Empty stays null, anything else unreadable is NaN. */
 export function amount(v) {
   let t = String(v ?? '').trim(); if (!t) return null;
