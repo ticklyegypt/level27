@@ -17,11 +17,12 @@ import * as intel from './screens/intel.js';
 import * as connect from './screens/connect.js';
 import * as agent from './screens/agent.js';
 import * as sim from './screens/sim.js';
+import * as adapt from './screens/adapt.js';
 import { quickAdd } from './flows/quickadd.js';
 
-const SCREENS = { today, plan, body, money, you, system, intel, connect, agent, sim };
+const SCREENS = { today, plan, body, money, you, system, intel, connect, agent, sim, adapt };
 const NAV = [['today', 'Today', 'today'], ['plan', 'Plan', 'plan'], ['body', 'Body', 'body'], ['money', 'Money', 'money'], ['you', 'You', 'you']];
-export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel', 'connect', 'agent', 'sim'].includes(name) && accountMode()) ? name : 'today', rest }; };
+export const route = () => { const [name = 'today', ...rest] = location.hash.replace(/^#\/?/, '').split('/'); return { name: SCREENS[name] && !(['system', 'intel', 'connect', 'agent', 'sim', 'adapt'].includes(name) && accountMode()) ? name : 'today', rest }; };
 export const go = h => { location.hash = h; };
 
 function syncPill() {

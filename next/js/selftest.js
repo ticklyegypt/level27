@@ -222,6 +222,15 @@ export async function runInteractionTests(frame, log) {
     const before = JSON.stringify(data()); ok($('[data-act=sim-agent]'), 'no reminder offer'); await click('[data-act=sim-agent]'); await wait(200);
     ok($('#ag-save'), 'builder did not open'); ok(/800 EGP/.test($('.sheet')?.innerHTML || ''), 'draft not filled in'); ok(JSON.stringify(data()) === before, 'saved before Save');
     await click('.sheet-foot [data-close]'); await wait(150); ok(JSON.stringify(data()) === before, 'cancel saved something'); await click('[data-act=sim-reset]'); });
+  await test('V7: an idea changes nothing until confirmed, then Undo puts it back', async () => { await go('#/adapt');
+    ok($('#ad-ideas [data-act=ad-review]'), 'no idea to review'); const before = JSON.stringify(data().settings.reminders), tasks0 = JSON.stringify(data().tasks);
+    await click('#ad-ideas [data-act=ad-review]'); await wait(150); ok($('#ad-apply'), 'no confirm'); await click('.sheet-foot [data-close]'); await wait(100);
+    ok(JSON.stringify(data().settings.reminders) === before && JSON.stringify(data().tasks) === tasks0, 'changed before confirming');
+    await click('#ad-ideas [data-act=ad-review]'); await wait(150); await click('#ad-apply'); await wait(200);
+    ok(JSON.stringify(data().settings.reminders) !== before || JSON.stringify(data().tasks) !== tasks0, 'confirm changed nothing'); ok($('#ad-history [data-act=ad-undo]'), 'no undo');
+    await click('#ad-history [data-act=ad-undo]'); await wait(200);
+    ok(JSON.stringify(data().settings.reminders) === before, 'undo did not put reminders back'); ok(/Undone/.test($('#ad-history').textContent), 'not marked undone');
+    const n = $$('#ad-ideas [data-act=ad-decline]').length; if (n) { await click('#ad-ideas [data-act=ad-decline]'); await wait(150); ok($$('#ad-ideas [data-act=ad-decline]').length === n - 1, 'declined idea still shows'); } });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;
