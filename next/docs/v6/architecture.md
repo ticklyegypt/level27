@@ -28,12 +28,13 @@ Trying a change before making it: "What if I spend 100 less a day?", "Can I affo
 | Money what-if engine (levers, months, range, compare) | `js/sim/engine.js` | Prototype, 11 tests |
 | Savings goal what-if (needed per month, month reached) | `js/sim/engine.js` | Prototype |
 | What if screen | `js/screens/sim.js`, `#/sim` | Prototype, 1 screen test |
-| Time what-if (countdown, extra time, long days) | | Designed, not built |
-| Career what-if (learning pace to finish date) | | Designed, not built |
+| Time what-if (countdown, extra time, long days) | `countdownWhatIf` in `js/sim/engine.js` | Prototype, tested (Chrome test: moving the end date gives dates, saves nothing) |
+| Career what-if (learning pace to finish date) | `learningWhatIf` in `js/sim/engine.js` | Prototype, tested (study hours give finish dates, saves nothing) |
 | Scenario saving and sharing | | Not planned until you want it |
-| Turning a scenario into a V5 draft | | Designed: via the approval queue only |
+| Turning a scenario into a V5 draft | `agentDrafts` in `js/sim/engine.js` | Prototype: opens a filled-in reminder in the automation builder, saves nothing until you press Save |
 
 ## Readiness gate before it can touch your account
 - V5 stable on your account first (it isn't connected yet).
+- Checked automatically on every push (GitHub checks), which shows the code works on made-up data, not that the ranges hold for you.
 - Your review of the preview and your yes.
 - Checks against a few of your real past months, with you, to see whether the ranges hold.

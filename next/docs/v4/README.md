@@ -1,6 +1,6 @@
 # V4 Connected Ecosystem: foundations and prototypes
 
-Branch: `claude/v4-ecosystem` (built on `claude/v3-intelligence`). Preview only (`/next/#/connect`); switched off in the
+Branch: `claude/v4-ecosystem`; now also in `claude/v8-next`, built on the released V2 (Jan 2). Preview only (`/next/#/connect`); switched off in the
 account. **No real service is connected**: no Google, no bank, no phone. Every connection shown is synthetic.
 
 ## What's built
@@ -13,8 +13,10 @@ account. **No real service is connected**: no Google, no bank, no phone. Every c
 | Synthetic Health Connect: denied, granted, revoked | `js/connect/synthetic.js` | Built, tested (simulation only) |
 | Financial Import Engine: pasted tables (from Excel) or CSV, your own column choice, spending / income / salary / refund / own transfer, V2 duplicate rules, balance check, preview, batch history, undo | `js/import/engine.js` | Built, tested |
 | Connections Center screen | `js/screens/connect.js` | Built; headless tests pass; layout not measured |
-| Excel files (.xlsx) and text PDFs | — | **Not built.** Both need a parsing library bundled with the app. Pasting from Excel works now. |
-| Real Google Calendar, Drive backup, Health Connect, Gmail | — | **Not connected** (not allowed tonight). Designs below. |
+| Excel files (.xlsx) and text PDFs | `js/import/xlsx.js`, `js/import/pdf.js` (PDF reader bundled in `vendor/pdfjs`) | Built, tested on made-up files (7 and 4 tests). Not yet tried with a real statement of yours. |
+| Encrypted backup to your own Google Drive (drive.file scope, checked by downloading again) | `js/backup/drive.js` | Code written, 8 tests against a stand-in; **not connected**: it needs a Google sign-in setup step from you. |
+| Google Calendar connector (read-only, through your own gateway; Google's tokens never reach the page) | `js/connect/google-calendar.js`, `calendar/` | Code written, 10 tests against a stand-in; **not connected**: the gateway isn't deployed and it needs your Google setup step. |
+| Real Google Calendar, Drive backup, Health Connect, Gmail | — | **Not connected.** Each needs your setup step and your yes. Gmail stays off. |
 
 ## Acceptance checks (spec)
 | Check | Result |
