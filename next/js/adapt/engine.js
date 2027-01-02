@@ -5,7 +5,7 @@
 // - is kept in a history with the old value, so Undo puts it back;
 // - can be turned down, and a turned-down idea doesn't come back for 30 days.
 // Only settings and task days change here. Nothing is deleted, and no health or money advice is given.
-import { addDays, diffDays, lastN, dow } from '../core/time.js';
+import { addDays, diffDays, lastN, dow, DOW as DAYS } from '../core/time.js';
 import { waited } from '../calc/plan.js';
 import { goalBalance } from '../calc/money.js';
 
@@ -37,6 +37,18 @@ const RULES = {
       saw: ts.map(t => `"${t.title}" has moved for ${waited(t, T)} days.`).join(' '),
       change: `${ts.length === 1 ? 'It goes' : 'They go'} to the Inbox with no day, to plan again when it suits you. Nothing is deleted.`,
       ops: ts.map(t => ({ kind: 'taskDay', id: t.id, from: t.date, to: null })) };
+  },
+  // The weekly review keeps being done on another day than its reminder: move the reminder to that day.
+  reviewDay(S, T) {
+    const r = S.settings.reminders?.review; if (!r?.on || !Number.isInteger(r.day)) return null;
+    const done = Object.values(S.weeks || {}).map(w => w.setOn).filter(d => typeof d === 'string' && d < T && d >= addDays(T, -70)).sort().slice(-6);
+    if (done.length < 4) return null;
+    const count = {}; for (const d of done) count[dow(d)] = (count[dow(d)] || 0) + 1;
+    const [best, n] = Object.entries(count).sort((a, b) => b[1] - a[1])[0], day = +best;
+    if (day === r.day || n < Math.ceil(done.length * 0.75)) return null;
+    return { rule: 'reviewDay', title: `Move the weekly review reminder to ${DAYS[day]}`,
+      saw: `You did ${n} of your last ${done.length} weekly reviews on a ${DAYS[day]}, and the reminder comes on ${DAYS[r.day]}.`,
+      change: `Weekly review reminder from ${DAYS[r.day]} to ${DAYS[day]}, same time.`, ops: [{ kind: 'setting', path: ['reminders', 'review', 'day'], from: r.day, to: day }] };
   },
   // A savings goal with a date, and its reminder is off.
   goalReminder(S, T) {

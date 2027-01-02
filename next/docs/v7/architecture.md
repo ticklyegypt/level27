@@ -7,16 +7,17 @@ Level 27 notices patterns in your own records and offers small changes to how it
 
 ## First part (built)
 - `js/adapt/engine.js`, pure functions with no screen code, and the **Fit it to me** screen (`#/adapt`, from You).
-- Three patterns, each over the last 4 weeks:
+- Four patterns, over the last 4 weeks (10 weeks for the weekly review):
   1. **Evening check-in on long days:** if you do it on half or fewer of your long days, and clearly less than on other days, it offers to move the reminder 2 hours earlier (never before noon).
   2. **Tasks that keep moving:** open tasks that have moved for 14 days or more (not your main priority, at most 5) can go back to the Inbox with no day. Nothing is deleted.
   3. **Savings goal reminder:** a goal with a date in the next 6 months while that reminder is off.
+  4. **Weekly review day:** if at least 3 of your last 4 to 6 weekly reviews were done on another weekday than the reminder's, it offers to move the reminder to that day, at the same time.
 - Each idea shows what it saw, with the counts, and the exact change.
 - **Nothing changes until you confirm** on a review sheet. Each change is checked against your record at that moment: if you changed it yourself since, your version is kept.
 - **History and Undo:** every change is kept with the old value. Undo puts back only what is still as the change left it, once.
 - **Not now** keeps that idea away for 30 days.
 - Too little data (under 10 logged days, or under 4 long days) means no idea, rather than a guess.
-- Tests: 5 rule checks (`test/app/v7.test.mjs`), 1 screen check.
+- Tests: 6 rule checks (`test/app/v7.test.mjs`), 1 screen check.
 
 ## Not in V7, on purpose
 - No health, medicine or money advice, and no changes to money records.
@@ -28,7 +29,7 @@ A version moves toward your real account only when every line is true and you ap
 
 | Gate | V5 Agent | V6 What if | V7 Fit it to me |
 |---|---|---|---|
-| Rule checks pass | 17 of 17 | 14 of 14 | 5 of 5 |
+| Rule checks pass | 17 of 17 | 14 of 14 | 6 of 6 |
 | Real-browser interactions and layout at 5 widths | 82 of 82, 31 screens | 85 of 85, 32 screens | 86 of 86, 33 screens |
 | Nothing changes without a confirmation | yes | reads only | yes |
 | Every change can be undone | yes | nothing to undo | yes |

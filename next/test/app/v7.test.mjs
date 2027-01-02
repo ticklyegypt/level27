@@ -47,3 +47,13 @@ test('a turned-down idea stays away for 30 days, then may come back', () => {
   assert.ok(!A.proposals(S, T, NOW + 29 * 864e5).some(p => p.rule === 'goalReminder'));
   assert.ok(A.proposals(S, T, NOW + 31 * 864e5).some(p => p.rule === 'goalReminder'));
 });
+
+test('weekly review done on another day most weeks: offers to move its reminder, and only then', () => {
+  const S = S0(); S.settings.reminders.review = { on: true, at: '16:00', day: 5 }; S.weeks = {};
+  for (let i = 1; i <= 5; i++) { let d = addDays(T, -7 * i); while (dow(d) !== 6) d = addDays(d, -1); S.weeks['w' + i] = { setOn: d }; }
+  const p = A.proposals(S, T, NOW).find(x => x.rule === 'reviewDay'); assert.ok(p); assert.match(p.saw, /5 of your last 5 weekly reviews on a Saturday/);
+  A.apply(S, p, { now: NOW, T }); assert.equal(S.settings.reminders.review.day, 6);
+  assert.ok(!A.proposals(S, T, NOW).some(x => x.rule === 'reviewDay'));
+  const S2 = S0(); S2.settings.reminders.review = { on: true, at: '16:00', day: 5 }; S2.weeks = { a: { setOn: addDays(T, -8) }, b: { setOn: addDays(T, -14) }, c: { setOn: addDays(T, -20) } };
+  assert.ok(!A.proposals(S2, T, NOW).some(x => x.rule === 'reviewDay'));
+});
