@@ -16,6 +16,8 @@ server function change, no change to the domain or DNS.
 - Sync and timing fixes in `next/js/core` (store, time, push, account) that the stabilization tests cover.
 - Device linking code ships but stays hidden: `linkV2` is not set, so no "Add a device" appears and the app never calls
   the linking service. Turning it on is its own step after the real-device security tests.
+- The pod log screen stays out, as you decided on Jan 1: nothing on Today or elsewhere shows or edits it. Its readings
+  stay in each day's record, which syncs whole, and no code removes them (checked by the stabilization tests).
 - Not included: wallets, V3 to V8. They stay on their branches.
 - In numbers: 52 files, of which 17 are served to the app (the rest are tests, notes and the SQL kept for the record).
   `main` has not moved since 16a810e, so the merge has no conflicts.
