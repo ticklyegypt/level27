@@ -275,6 +275,15 @@ export async function runInteractionTests(frame, log) {
     await click('#ad-history [data-act=ad-undo]'); await wait(200);
     ok(JSON.stringify(data().settings.reminders) === before, 'undo did not put reminders back'); ok(/Undone/.test($('#ad-history').textContent), 'not marked undone');
     const n = $$('#ad-ideas [data-act=ad-decline]').length; if (n) { await click('#ad-ideas [data-act=ad-decline]'); await wait(150); ok($$('#ad-ideas [data-act=ad-decline]').length === n - 1, 'declined idea still shows'); } });
+  await test('V8 switches: switching What-ifs off hides its screen and entry, keeps its records, and switching it on brings it back', async () => {
+    const recs = JSON.stringify(data().sims ?? null);
+    await go('#/you'); ok($('[data-v6=entry]'), 'What-ifs entry missing at the start'); await click('[data-act=features]');
+    ok($('#ff [name=whatIf]')?.checked, 'What-ifs switch not on'); $('#ff [name=whatIf]').checked = false; await submit('#ff');
+    ok(data().settings.features?.whatIf === false, 'switch not saved'); await go('#/you'); ok(!$('[data-v6=entry]'), 'entry still shown');
+    await go('#/sim'); ok(!w.document.title.startsWith('What if'), 'screen still opens: ' + w.document.title);
+    ok(JSON.stringify(data().sims ?? null) === recs, 'records changed');
+    await go('#/you'); await click('[data-act=features]'); $('#ff [name=whatIf]').checked = true; await submit('#ff');
+    await go('#/you'); ok($('[data-v6=entry]'), 'entry did not come back'); ok(data().settings.features.whatIf === true); await go('#/sim'); ok(w.document.title.startsWith('What if'), 'screen did not come back'); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;
