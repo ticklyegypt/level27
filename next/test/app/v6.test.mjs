@@ -66,3 +66,10 @@ test('learning what-if: dates only for items with hours typed, one after another
   assert.equal(r.length, 3); assert.equal(r[0].date, '2027-03-29'); assert.equal(r[1].date, '2027-04-05'); assert.equal(r[2].date, null);
   assert.ok(V.learningWhatIf(items, T, 0, { a: 10 }).every(x => x.date === null));
 });
+test('agent hand-off: drafts only reminders, valid for the builder, and saves nothing', async () => {
+  const A = await import('../../js/agent/engine.js'); const S = S0(), before = JSON.stringify(S);
+  const d = V.agentDrafts(S, T, { savePerMonth: 800, spendPerDay: 400, months: 6 });
+  assert.ok(d.length >= 1); assert.ok(d.every(x => x.auto.actions.every(a => A.riskOf(a) === 'none'))); assert.ok(d.every(x => A.validate(x.auto, S).length === 0));
+  assert.ok(d.some(x => /800 EGP/.test(x.auto.actions[0].text))); assert.equal(JSON.stringify(S), before);
+  assert.equal(V.agentDrafts(S0(), T, { months: 6, extraIncome: 50000 }).length, 0);
+});

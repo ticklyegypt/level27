@@ -5,6 +5,8 @@ import { icon } from '../ui/icons.js';
 import { pageHead, card, banner, kv } from '../ui/components.js';
 import { line } from '../ui/charts.js';
 import * as V from '../sim/engine.js';
+import { openBuilder } from './agent.js';
+import { state } from '../core/store.js';
 
 export const title = 'What if';
 let levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }, compareOn = false, extraDays = 0, hpw = 0, hoursLeft = {};
@@ -40,6 +42,11 @@ function goals(S, T) {
   return card('Savings goals at this pace', gs.map(g => { const w = V.goalWhatIf(g, T, levers.savePerMonth);
     return `<div class="item col" style="align-items:stretch"><b>${esc(g.name)}</b><p class="sm" style="margin:2px 0 0">${w.done ? 'Already reached.' : `${egp(w.left)} to go.${w.need ? ` By its date it needs about ${egp(w.need)} a month.` : ''} ${levers.savePerMonth > 0 ? (w.reach ? `At ${egp(levers.savePerMonth)} a month it's reached in ${esc(short(w.reach))}.` : '') : 'Set a monthly amount to see when it\u2019s reached.'}`}</p></div>`; }).join(''), { icon: 'target' });
 }
+function toAgent(S, T) {
+  const d = V.agentDrafts(S, T, levers); if (!d.length) return '';
+  return card('Keep this in mind', d.map((x, i) => `<div class="item col" style="align-items:stretch"><b>${esc(x.auto.name)}</b><p class="sm" style="margin:2px 0 6px">${esc(x.why)} A reminder, not a change to your money.</p>
+    <div class="row"><button class="btn ghost sm" type="button" data-act="sim-agent" data-i="${i}">Set up a reminder</button></div></div>`).join('') + '<p class="xs mute">Opens the automation builder with this filled in. Nothing is saved until you check it and tap Save.</p>', { icon: 'spark', id: 'sim-agent' });
+}
 function time(S, T) {
   const w = V.countdownWhatIf(S, T, extraDays); if (!w) return '';
   const moved = w.extraDays !== 0;
@@ -61,7 +68,7 @@ export function render(S) {
   const T = today();
   return pageHead('What if', 'Preview of V6 \u00b7 sample data only', '<a class="btn ghost" href="#/you">' + icon('back') + ' You</a>')
     + banner('info', 'Preview', 'Try changes and see the months ahead. Nothing here is saved to your records, and it is a projection, not advice.')
-    + `<div class="grid">${card('Levers', form(T), { icon: 'gear' })}${result(S, T)}${goals(S, T)}${time(S, T)}${learn(S, T)}</div>`;
+    + `<div class="grid">${card('Levers', form(T), { icon: 'gear' })}${result(S, T)}${goals(S, T)}${toAgent(S, T)}${time(S, T)}${learn(S, T)}</div>`;
 }
 function rerender() { dispatchEvent(new Event('hashchange')); }
 export function bind(root) {
@@ -73,4 +80,5 @@ export function bind(root) {
   const l = root.querySelector('#sim-learn'); if (l) l.onchange = () => { hpw = Math.max(0, Math.min(80, +l.elements.namedItem('hpw').value || 0));
     hoursLeft = {}; for (const el of l.elements) if (el.name?.startsWith('h-') && +el.value > 0) hoursLeft[el.name.slice(2)] = Math.min(500, +el.value); rerender(); };
 }
-export const actions = { 'sim-reset': () => { levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }; compareOn = false; extraDays = 0; hpw = 0; hoursLeft = {}; rerender(); } };
+export const actions = { 'sim-agent': el => { const x = V.agentDrafts(state(), today(), levers)[+el.dataset.i]; if (x) openBuilder(structuredClone(x.auto)); },
+  'sim-reset': () => { levers = { spendPerDay: 0, extraIncome: 0, savePerMonth: 0, months: 6, oneOff: null }; compareOn = false; extraDays = 0; hpw = 0; hoursLeft = {}; rerender(); } };

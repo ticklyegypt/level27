@@ -102,3 +102,15 @@ export function learningWhatIf(items, T, hoursPerWeek, hoursLeft = {}) {
   }
   return out; // one after another, in the order they're listed
 }
+
+// ---- hand-off to the Personal Agent: drafts only, opened in the builder for you to check and save ----
+// Nothing is saved from here. The drafts only use actions that add nothing to your records.
+export function agentDrafts(S, T, lv) {
+  const r = simulate(S, T, lv), out = [], l = cleanLevers(lv);
+  if (l.savePerMonth > 0) out.push({ why: `You tried moving ${Math.round(l.savePerMonth).toLocaleString('en-US')} EGP to savings each month.`,
+    auto: { name: 'Savings reminder', trigger: { type: 'monthly', monthday: 1, time: '10:00' }, actions: [{ type: 'remind', text: `Move ${Math.round(l.savePerMonth).toLocaleString('en-US')} EGP to savings.` }], mode: 'ask' } });
+  const lowest = Math.min(...r.months.map(m => m.low)), limit = Math.max(500, Math.round(Math.max(0, lowest) / 500) * 500 || 1000);
+  if (r.short || r.shortMaybe || lowest < 3000) out.push({ why: r.short ? 'At this pace a month ends below zero.' : 'At this pace money gets tight in some months.',
+    auto: { name: 'Money running low', trigger: { type: 'money_low', amount: limit }, actions: [{ type: 'remind', text: `Money left this month is below ${limit.toLocaleString('en-US')} EGP.` }], mode: 'ask' } });
+  return out;
+}

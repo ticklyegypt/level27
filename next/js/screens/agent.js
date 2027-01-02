@@ -121,7 +121,7 @@ function showFields(f) {
   const moves = [...f.querySelectorAll('[data-step] select')].some(s => A.riskOf({ type: s.value }) === 'changes'), auto = f.querySelector('[name=mode][value=auto]');
   auto.disabled = moves; if (moves) f.querySelector('[name=mode][value=ask]').checked = true;
 }
-function openBuilder(a) {
+export function openBuilder(a) {
   openSheet({ title: a.id ? 'Edit automation' : 'New automation', wide: true, body: builderBody(a), foot: `<button class="btn ghost" data-close>Cancel</button><button class="btn ghost" id="ag-dryrun">Try it now</button><button class="btn pri" id="ag-save">Save</button>`,
     init: el => {
       const f = el.querySelector('#ag-form'); showFields(f); f.onchange = () => showFields(f);

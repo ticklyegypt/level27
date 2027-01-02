@@ -217,6 +217,11 @@ export async function runInteractionTests(frame, log) {
     const l = $('#sim-learn'); ok(l, 'no learning card'); l.elements.namedItem('hpw').value = '5'; const h = [...l.elements].find(x => x.name?.startsWith('h-')); h.value = '10'; l.dispatchEvent(new w.Event('change')); await wait(250);
     ok(/Done around/.test($('#sim-learning').textContent), 'no finish date'); ok(JSON.stringify(data()) === before, 'records changed');
     await click('[data-act=sim-reset]'); ok(!/\(now /.test($('#sim-time').textContent), 'reset kept the date'); });
+  await test('V6: a what-if opens a filled-in reminder in the automation builder, and saves nothing until Save', async () => { await go('#/sim');
+    const f = $('#sim-form'); f.elements.namedItem('savePerMonth').value = '800'; f.dispatchEvent(new w.Event('change')); await wait(250);
+    const before = JSON.stringify(data()); ok($('[data-act=sim-agent]'), 'no reminder offer'); await click('[data-act=sim-agent]'); await wait(200);
+    ok($('#ag-save'), 'builder did not open'); ok(/800 EGP/.test($('.sheet')?.innerHTML || ''), 'draft not filled in'); ok(JSON.stringify(data()) === before, 'saved before Save');
+    await click('.sheet-foot [data-close]'); await wait(150); ok(JSON.stringify(data()) === before, 'cancel saved something'); await click('[data-act=sim-reset]'); });
   await test('Isolation: nothing outside the preview\'s own storage and file cache was created or changed', async () => { ok(otherKeys() === before, 'other storage changed'); if (w.indexedDB.databases) { const names = (await w.indexedDB.databases()).map(d => d.name); ok(names.every(n => n.startsWith('l27v2-demo')), 'other database: ' + names.join(', ')); } ok(!w.document.querySelector('script[src*="supabase"]'), 'Supabase script found'); const regs = 'serviceWorker' in w.navigator ? await w.navigator.serviceWorker.getRegistrations() : []; ok(regs.filter(r => r.scope.includes('/next/')).every(r => r.scope.endsWith('/next/') && [r.active, r.waiting, r.installing].filter(Boolean).every(x => x.scriptURL.endsWith('/next/sw.js'))), 'a service worker outside the preview'); ok((await w.caches.keys()).every(k => k.startsWith('l27v2-preview-')), 'a cache outside the preview'); });
   await H().setNet('online'); await H().reset(); H().pinClock?.(null);
   return results;
