@@ -9,6 +9,7 @@ import { periodReport } from '../calc/reports.js';
 import { pathState, pathSteps, TRACKS } from '../calc/legacy-career.js';
 import { FIELD_BY_ID, fieldProgress, STEPS, stepDone } from '../calc/career-prep.js';
 import { bundleItem, checkRequest, cleanResponse } from './contracts.js';
+import * as W from '../calc/wallets.js';
 
 // ---- periods. Weeks run Saturday to Friday, like the Friday review. ----
 export const weekStart = T => addDays(T, -((dow(T) + 1) % 7));
@@ -49,6 +50,7 @@ const INTENTS = [
   ['prioritize', /\b(what should i (do|work on|start|focus on|tackle)( first| next| today)?|what('s| is) (most important|next)|(help me )?prioriti[sz]e|most important (task|thing)s?|focus on today)\b/],
   ['conflicts', /\b(conflict\w*|clash\w*|overlap\w*|double[- ]booked|too (much|many) on)\b/],
   ['data_quality', /\b(missing|gaps?|didn'?t (log|enter|record)|forg[eo]t to|not logged|incomplete|data quality)\b/],
+  ['wallets', /\b(wallets?|instapay|cash (i'?m |am i )?carry\w*|carrying|cash (with me|on me|at home)|(money|cash)( \w+){0,2} at home|where is my money|unclassified|unsorted|not sorted|unexplained|reconcil\w*|which (wallet|account) .*(most|used)|after (the |my )?(upcoming )?payments|payments (are )?(coming|approaching|due)|upcoming payments)\b/],
   ['savings', /\b(sav(e|ed|ing|ings)|goal\w*|laptop fund|emergency fund|how close)\b/],
   ['money', /\b(money|spen[dt]\w*|expens\w*|budget|egp|where did|cost\w*|income|salary|cash|left to spend)\b/],
   ['career', /\b(career|learning|course\w*|skill\w*|cv|job|application\w*|step\w* (left|remaining))\b/],
@@ -62,10 +64,10 @@ export function intentOf(query) {
   for (const [k, re] of INTENTS) if (re.test(q)) return k === 'prioritize' && /\b(next|this|coming) week\b/.test(q) ? 'draft_week' : k;
   return 'unsupported';
 }
-const DEFAULT_PERIOD = { search: 'this_year', prioritize: 'today', done: 'this_week', unfinished: 'today', money: 'this_month', savings: 'this_month', career: 'this_month', projects: 'this_month', summary: 'last_month', draft_week: 'next_week', conflicts: 'next_week', data_quality: 'this_month' };
-const NEEDS = { search: ['tasks'], prioritize: ['tasks'], done: ['tasks'], unfinished: ['tasks'], money: ['money'], savings: ['savings'], career: ['career'], projects: ['projects', 'tasks'], summary: ['tasks', 'money'], draft_week: ['tasks'], conflicts: ['tasks'], data_quality: ['checkins'] };
+const DEFAULT_PERIOD = { wallets: 'this_month', search: 'this_year', prioritize: 'today', done: 'this_week', unfinished: 'today', money: 'this_month', savings: 'this_month', career: 'this_month', projects: 'this_month', summary: 'last_month', draft_week: 'next_week', conflicts: 'next_week', data_quality: 'this_month' };
+const NEEDS = { wallets: ['money'], search: ['tasks'], prioritize: ['tasks'], done: ['tasks'], unfinished: ['tasks'], money: ['money'], savings: ['savings'], career: ['career'], projects: ['projects', 'tasks'], summary: ['tasks', 'money'], draft_week: ['tasks'], conflicts: ['tasks'], data_quality: ['checkins'] };
 
-export const SUGGESTED = ['What should I do first today?', 'What did I accomplish this week?', 'Which tasks are still unfinished?', 'Where did my money go this month?', 'How much have I saved toward my goals?', 'What career steps are left?', 'Summarize last month', 'Draft next week\u2019s priorities'];
+export const SUGGESTED = ['Where is my money right now?', 'What should I do first today?', 'What did I accomplish this week?', 'Which tasks are still unfinished?', 'Where did my money go this month?', 'How much have I saved toward my goals?', 'What career steps are left?', 'Summarize last month', 'Draft next week\u2019s priorities'];
 
 // ---- helpers ----
 const between = (d, a, b) => !!d && d >= a && d <= b;
@@ -114,6 +116,33 @@ const ANSWERS = {
     if (!open.length) return 'Nothing is open: every task is done or let go.';
     const list = due.sort((a, b) => waited(b[1], T) - waited(a[1], T) || (a[1].date < b[1].date ? -1 : 1)).slice(0, 6).map(([, t]) => title(t) + (t.date < T ? ` (due ${niceDate(t.date)})` : ''));
     return `${plural(due.length, 'task')} ${due.length === 1 ? 'is' : 'are'} open up to ${niceDate(p.to)}${overdue.length ? `, ${overdue.length} of them past their day` : ''}. ${list.length ? 'First: ' + list.join('; ') + '.' : ''} ${inbox.length ? `${plural(inbox.length, 'idea')} ${inbox.length === 1 ? 'waits' : 'wait'} in the Inbox with no day` : ''}${later.length ? `${inbox.length ? ', and ' : ''}${later.length} more ${later.length === 1 ? 'is' : 'are'} planned later` : ''}.`.replace(/\s+\./g, '.').replace(/\s{2,}/g, ' ').trim();
+  },
+  // Wallets: only figures worked out by calc/wallets.js, from your own records. Never a move of money.
+  wallets(c) {
+    const { S, T, period: p } = c, q = c.req.query.toLowerCase();
+    if (!W.walletsOn(S)) return 'You haven\u2019t set up wallets yet. In Money, tap "Set up wallets" and type what each one holds.';
+    const L = W.ledger(S), sm = W.walletsSummary(S, L), rec = W.reconciliation(S, L), mk = monthKey(p.to), m = monthMoney(S, monthKey(T));
+    for (const w of sm.list.filter(x => !x.archived)) c.bundle.push(bundleItem(ref('wallet', w.id), { id: w.id, current: w.current, lastCheck: w.lastCheck }, w.lastCheck?.date || T, `${w.name}: ${egp(w.current)}`, { balance: w.current, last_counted: w.lastCheck?.date || null, not_explained: w.pending }));
+    const list = sm.list.filter(x => !x.archived).map(w => `${w.name} ${egp(w.current)}`).join(', ');
+    const uncounted = sm.list.filter(w => !w.archived && !w.lastCheck).map(w => w.name);
+    if (uncounted.length) c.assumptions.push(`${uncounted.join(' and ')} ${uncounted.length === 1 ? 'hasn\u2019t' : 'haven\u2019t'} been counted yet, so ${uncounted.length === 1 ? 'that figure is' : 'those figures are'} worked out from your entries.`);
+    if (/carry|with me|on me/.test(q)) { const w = sm.list.find(x => x.id === 'cash-me'); return w ? `You should have ${egp(w.current)} with you.${w.lastCheck ? ` You last counted it on ${niceDate(w.lastCheck.date)}.` : ''}` : 'There\u2019s no "Cash with me" wallet set up.'; }
+    if (/at home/.test(q)) { const w = sm.list.find(x => x.id === 'cash-home'); return w ? `There should be ${egp(w.current)} at home.${w.lastCheck ? ` You last counted it on ${niceDate(w.lastCheck.date)}.` : ''}` : 'There\u2019s no "Cash at home" wallet set up.'; }
+    if (/unclassified|unsorted|not sorted|unexplained|reconcil/.test(q)) {
+      for (const d of [...rec.missing, ...rec.extra]) c.bundle.push(bundleItem(ref('check', d.check.id), d.check, d.date, `${d.name}: counted ${egp(d.actual)}, expected ${egp(d.expected)}`, { difference: d.diff }));
+      if (!rec.pendingTotal && !rec.unsortedTotal) return 'Nothing is waiting: every difference is explained and all spending is sorted.';
+      return `${rec.pendingTotal ? `${egp(rec.pendingTotal)} isn\u2019t explained yet, across ${plural(rec.missing.length + rec.extra.length, 'count')}. ` : ''}${rec.unsortedTotal ? `${egp(rec.unsortedTotal)} of spending is marked "not sorted yet". ` : ''}You can sort both in Money, under Reconciliation.`.trim();
+    }
+    if (/which .*(most|used)/.test(q)) { const sp = W.spendingBy(S, mk + '-01', p.to, L), top = sp.byWallet.filter(x => x.id)[0]; return top ? `In ${monthName(mk)} you spent most from ${top.name}: ${egp(top.v)} of ${egp(sp.total)}.${sp.unspecified ? ` ${egp(sp.unspecified)} has no wallet.` : ''}` : `No spending with a wallet in ${monthName(mk)} yet.`; }
+    if (/instapay|bank/.test(q) && /spen[dt]/.test(q)) { const sp = W.spendingBy(S, mk + '-01', p.to, L), v = sp.byWallet.find(x => x.id === 'instapay')?.v || 0; return `Through InstaPay / Bank you spent ${egp(v)} in ${monthName(mk)} so far.`; }
+    if (/payments?/.test(q)) {
+      for (const d of m.unpaid) c.bundle.push(bundleItem(ref('payment', d.id), d, null, `${d.name}: ${egp(+(d.monthly ?? d.amount) || 0)}`, { due_day: d.dueDay }));
+      if (!m.unpaid.length) return `Nothing left to pay this month. You have ${egp(sm.total)} in your wallets.`;
+      const kept = W.reserved(S), after = sm.total - kept - m.owed;
+      return `Still to pay this month: ${m.unpaid.map(d => `${d.name} ${egp(+(d.monthly ?? d.amount) || 0)} on day ${d.dueDay}`).join(', ')}. After them, ${egp(after)} would be left in your wallets${kept ? `, not counting ${egp(kept)} kept for goals` : ''}.`;
+    }
+    const day = W.dayFigures(S, T, L);
+    return `You have ${egp(sm.total)} in your wallets: ${list}.${day.spent ? ` Spent today: ${egp(day.spent)}.` : ''}${rec.pendingTotal ? ` ${egp(rec.pendingTotal)} isn\u2019t explained yet.` : ''}`;
   },
   money(c) {
     const { S, period: p } = c, mk = monthKey(p.to);
