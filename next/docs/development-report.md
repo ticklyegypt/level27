@@ -96,6 +96,13 @@ tested against the Worker's own code with a stand-in Workers AI, no network.
 - Reads only; every result says it's a projection, not advice. Design notes: `docs/v6/architecture.md`.
 - Tests: 14 rule checks, 3 screen checks.
 
+## V7 Adaptive Life OS (first part, Jan 2)
+Built on its own branch (`claude/v7-adaptive`), on sample data only.
+- **Fit it to me** screen: ideas from your last 4 weeks of records. It offers an earlier check-in reminder when long-day check-ins are mostly missed, sending tasks that have moved for 2 weeks or more back to the Inbox, and turning on the savings goal reminder when a goal has a date coming up.
+- Each idea shows what it saw, with counts, and the exact change. Nothing changes until you confirm. If you changed something yourself since, your version is kept. Every change has Undo. "Not now" keeps an idea away for 30 days.
+- Readiness gates for V5, V6 and V7 are in `docs/v7/architecture.md`. V8 is not started: it needs V2 live and V4 connections verified on your devices first.
+- Tests: 5 rule checks, 1 screen check (passes headless; the real-browser run is next).
+
 ## V5 Personal Agent (prototype, Jan 2)
 Built on its own branch, on sample data only. Nothing here sends, pays or contacts anyone.
 - **Triggers:** every day, week or month at a time; when a task is past its day; when the evening check-in isn't done; when money left falls below an amount.
