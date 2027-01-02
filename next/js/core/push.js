@@ -42,6 +42,13 @@ export async function sendTest({ sb, cfg = window.L27_CONFIG, fetchImpl = fetch 
   const r = await fetchImpl(fnUrl(cfg), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.key, Authorization: 'Bearer ' + token }, body: JSON.stringify({ action: 'test' }) });
   return r.ok ? r.json() : { error: `The reminder service answered ${r.status}.` };
 }
+/** Today's reminders as the service sees them: {date, devices, reminders:[{at, body}]} or {error}. Sends nothing. */
+export async function todayPreview({ sb, cfg = window.L27_CONFIG, fetchImpl = fetch }) {
+  const { data } = await sb.auth.getSession(); const token = data?.session?.access_token;
+  if (!token) return { error: 'Sign in again to see today\u2019s reminders.' };
+  const r = await fetchImpl(fnUrl(cfg), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.key, Authorization: 'Bearer ' + token }, body: JSON.stringify({ action: 'preview' }) });
+  return r.ok ? r.json() : { error: `The reminder service answered ${r.status}.` };
+}
 /** Turn notifications off for this device only. */
 export async function turnOff({ sb, userId }) {
   if (!supported()) return { ok: true };

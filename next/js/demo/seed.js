@@ -34,7 +34,7 @@ export function seed() {
   if (days[rep]) { days[rep].moneyLeft = 5400; days[rep].xp.money = (days[rep].xp.money || 0) + 10; }
   const mk = monthKey(T), pm = prevMonth(mk), ppm = prevMonth(pm);
   const months = { [ppm]: { start: 11000, setAt: ppm + '-01', paid: { d1: 'own' } }, [pm]: { start: 11500, setAt: pm + '-01', paid: { d1: 'own', d2: 'own' } }, [mk]: { start: 12000, setAt: mk + '-01', paid: { d1: 'own' } } };
-  const t = (id, o) => [id, { title: '', space: 'personal', area: 'mind', date: T, first: T, created: 0, main: false, done: false, priority: 'normal', status: 'open', ...o }];
+  const t = (id, o) => [id, { title: '', space: 'personal', area: 'mind', date: T, first: T, created: 0, main: false, done: false, priority: 'normal', status: 'open', ...o, first: 'first' in o ? o.first : 'date' in o ? o.date : T }]; // first: the date it was first planned for
   const tasks = Object.fromEntries([
     t('t1', { title: 'Finish the Power BI module 3', area: 'career', main: true, priority: 'high', project: 'p1', description: 'Modules 3 and 4 of the learning path.' }),
     t('t2', { title: '20 minutes reading', area: 'mind' }), t('t3', { title: 'Walk after lunch', area: 'body', done: true, doneDate: T, status: 'done' }),

@@ -39,3 +39,13 @@ test('Today shows the long-day label once', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../../js/screens/today.js', import.meta.url), 'utf8');
   assert.ok(!/isLong\(T\) \? pill\(S\.settings\.longLabel/.test(src), 'the day type already says Long day');
 });
+
+test('device linking stays hidden until the linkV2 setting is on, and the release config leaves it off', async () => {
+  const { readFileSync } = await import('node:fs');
+  const acc = readFileSync(new URL('../../js/core/account.js', import.meta.url), 'utf8'), dev = readFileSync(new URL('../../js/flows/devices.js', import.meta.url), 'utf8');
+  const cfg = readFileSync(new URL('../../../config.js', import.meta.url), 'utf8');
+  assert.match(acc, /linkOn\(\)\?'<button type="button" id="link-login"/);
+  assert.match(acc, /if\(!linkOn\(\)\) return login/);
+  assert.match(dev, /L27_CONFIG\?\.linkV2 \? `\s*<section class="card flat"><b>Add a device<\/b>/);
+  assert.doesNotMatch(cfg, /linkV2\s*:\s*true/);
+});

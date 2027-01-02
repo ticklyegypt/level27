@@ -3,6 +3,7 @@
 //   GET  ?vapid=1                -> the public key a browser needs to subscribe
 //   POST {"action":"tick"}       -> sends the reminders that are due now (run every 5 minutes by pg_cron)
 //   POST {"action":"test"} + the signed-in user's token -> sends a test to that user's devices
+//   POST {"action":"preview"} + the signed-in user's token -> today's reminders for that user, with times. Sends nothing, saves nothing.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 // ---- core start (plain JavaScript, tested outside Supabase) ----
@@ -91,12 +92,20 @@ function dueFor(docs, now) {
     for (const d of st.debts || []) if (d && d.id && !paid[d.id] && (!d.start || d.start <= mk) && (!d.end || d.end >= mk) && Number.isInteger(+d.dueDay) && +d.dueDay - before === dom)
       add(`pay:${mk}:${d.id}`, remAt(st, 'payments', 10 * 60), `${String(d.name || 'A payment').slice(0, 60)} is due ${before ? `in ${before} day${before === 1 ? '' : 's'}` : 'today'}.`, 'pay:' + d.id); }
   // Task reminders (V2): an open task with a reminder time, on its reminder day, or else on its due day.
+  // Not for a task that is done, let go, archived or deleted (the app also clears the reminder time of those last two).
   for (const [id, t] of Object.entries(docs.tasks || {})) {
-    if (!t || t.done || t.dropped || !t.reminder) continue;
+    if (!t || t.done || t.dropped || t.deleted || t.archived || !t.reminder) continue; // deleted or archived in the app: never a reminder
     const onDay = t.remindOn ? t.remindOn === T : t.date === T; if (!onDay) continue;
     add(`task:${T}:${id}`, toMin(t.reminder, null), `Reminder: ${String(t.title || 'a task').slice(0, 80)}`, 'task:' + id);
   }
   return out;
+}
+// Today's plan for one person, exactly as the 5-minute runs would find it, with nothing sent or saved.
+// Each reminder is listed once, at the first run that would send it.
+function scheduleFor(docs, date, dow) {
+  const seen = new Map();
+  for (let mins = 0; mins < 24 * 60; mins += 5) for (const d of dueFor(docs, { date, mins, dow })) if (!seen.has(d.key)) seen.set(d.key, { at: hm(mins), body: d.payload.body, tag: d.payload.tag });
+  return [...seen.values()];
 }
 // ---- core end ----
 
@@ -132,6 +141,18 @@ async function deliver(subs: any[], payload: unknown) {
   }
   return sent;
 }
+async function readDocs(uid: string, now: any) {
+  const r = await db.from('l27_docs').select('col, id, data').eq('user_id', uid).is('deleted_at', null)
+    .or(`col.eq.settings,col.eq.ice,and(col.eq.days,id.eq.${now.date}),and(col.eq.months,id.eq.${now.date.slice(0, 7)})`);
+  if (r.error) { console.log('read failed', r.error.message); return null; }
+  // Only tasks that carry a reminder time are read, so the whole task list never leaves the database.
+  const tr = await db.from('l27_docs').select('id, data').eq('user_id', uid).eq('col', 'tasks').is('deleted_at', null).not('data->>reminder', 'is', null);
+  if (tr.error) console.log('task read failed', tr.error.message);
+  const docs: any = { settings: null, days: {}, ice: {}, months: {}, tasks: {} };
+  for (const row of r.data) { if (row.col === 'settings') docs.settings = row.data; else if (docs[row.col]) docs[row.col][row.id] = row.data; }
+  for (const row of tr.data || []) docs.tasks[row.id] = row.data;
+  return docs;
+}
 async function tick() {
   const now = cairoNow(new Date());
   const subs = await db.from('l27_push_subs').select('*');
@@ -140,15 +161,7 @@ async function tick() {
   for (const s of subs.data) byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]);
   let sent = 0;
   for (const [uid, list] of byUser) {
-    const r = await db.from('l27_docs').select('col, id, data').eq('user_id', uid).is('deleted_at', null)
-      .or(`col.eq.settings,col.eq.ice,and(col.eq.days,id.eq.${now.date}),and(col.eq.months,id.eq.${now.date.slice(0, 7)})`);
-    if (r.error) { console.log('read failed', r.error.message); continue; }
-    // Only tasks that carry a reminder time are read, so the whole task list never leaves the database.
-    const tr = await db.from('l27_docs').select('id, data').eq('user_id', uid).eq('col', 'tasks').is('deleted_at', null).not('data->>reminder', 'is', null);
-    if (tr.error) console.log('task read failed', tr.error.message);
-    const docs: any = { settings: null, days: {}, ice: {}, months: {}, tasks: {} };
-    for (const row of r.data) { if (row.col === 'settings') docs.settings = row.data; else if (docs[row.col]) docs[row.col][row.id] = row.data; }
-    for (const row of tr.data || []) docs.tasks[row.id] = row.data;
+    const docs = await readDocs(uid, now); if (!docs) continue;
     for (const d of dueFor(docs, now)) {
       const claim = await db.from('l27_push_sent').insert({ user_id: uid, key: d.key });
       if (claim.error) { if (claim.error.code !== '23505') console.log('claim failed', claim.error.message); continue; }
@@ -158,10 +171,24 @@ async function tick() {
   if (now.mins < 5) await db.from('l27_push_sent').delete().lt('sent_at', new Date(Date.now() - 40 * 864e5).toISOString());
   return { ok: true, users: byUser.size, sent, at: `${now.date} ${hm(now.mins)}` };
 }
-async function test(req: Request) {
+async function signedIn(req: Request) {
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const u = await db.auth.getUser(token);
-  if (u.error || !u.data.user) return json({ error: 'Please sign in again.' }, 401);
+  return u.error || !u.data.user ? null : u.data.user;
+}
+// Read-only: what today's runs would send this person. It reads only their own records and writes nothing,
+// so it can be tried on the real account before the 5-minute runs use this code.
+async function preview(req: Request) {
+  const user = await signedIn(req); if (!user) return json({ error: 'Please sign in again.' }, 401);
+  const now = cairoNow(new Date()), docs = await readDocs(user.id, now);
+  if (!docs) return json({ error: 'Could not read your records.' }, 500);
+  const subs = await db.from('l27_push_subs').select('endpoint').eq('user_id', user.id);
+  return json({ ok: true, date: now.date, devices: subs.data?.length ?? 0, reminders: scheduleFor(docs, now.date, now.dow) });
+}
+async function test(req: Request) {
+  const user = await signedIn(req);
+  if (!user) return json({ error: 'Please sign in again.' }, 401);
+  const u = { data: { user } };
   const subs = await db.from('l27_push_subs').select('*').eq('user_id', u.data.user.id);
   if (subs.error) throw subs.error;
   const sent = await deliver(subs.data, { title: 'Level 27', body: 'Reminders are on for this device.', tag: 'test', url: './' });
@@ -181,6 +208,7 @@ Deno.serve(async (req) => {
       return json(await tick());
     }
     if (body.action === 'test') return await test(req);
+    if (body.action === 'preview') return await preview(req);
     return json({ ok: true, name: 'l27-push' });
   } catch (e) {
     console.log('error', String((e as any)?.message || e));
