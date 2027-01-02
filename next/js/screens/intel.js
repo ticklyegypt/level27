@@ -24,7 +24,16 @@ const aiKey = () => store.get(KEY + ':aikey') || '';
 let prefs = loadPrefs(), conv = loadConv(), busy = null, openWhy = new Set();
 // Workers AI is used only when its Worker address is set (after you set it up); the built-in answer is always the fallback.
 const AI_URL = typeof window !== 'undefined' ? window.L27_PREVIEW?.aiUrl || window.L27_CONFIG?.aiUrl || '' : '';
-const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI', headers: () => { const k = aiKey(); return k ? { 'x-l27-key': k } : {}; } }) } : {}) };
+// In the account, the AI service checks your Level 27 sign-in (the Worker verifies the token's signature, expiry and
+// that it is your account). In a preview, it takes the AI key you saved on that device instead.
+async function aiHeaders() {
+  if (document.body?.dataset?.mode === 'account') {
+    const acc = await import('../core/account.js'), { data } = await acc.client().auth.getSession(), t = data?.session?.access_token;
+    return t ? { Authorization: 'Bearer ' + t } : {};
+  }
+  const k = aiKey(); return k ? { 'x-l27-key': k } : {};
+}
+const providers = { local: localRules, mock: mockProvider('faithful', 400), ...(AI_URL ? { workers: endpointProvider({ url: AI_URL, name: 'Cloudflare Workers AI', headers: aiHeaders }) } : {}) };
 const assistant = createAssistant({ getState: state, today, provider: prefs.localOnly ? localRules : (providers[prefs.provider] || localRules), store,
   settings: { get localOnly() { return prefs.localOnly; }, get dailyLimit() { return prefs.dailyLimit; }, timeoutMs: 8000 } });
 
