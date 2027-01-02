@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, rea
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'preview-dist');
-const LEAVE_OUT = [/^next\/live\.html$/, /^next\/vendor\/supabase\//, /^config\.js$/, /^next\/config\.js$/, /^push\//, /^link\//, /^v2-entry\.js$/, /^CNAME$/, /node_modules/, /^\.git/, /^preview/, /^next\/db\//, /^next\/test\//, /^next\/backup-lock/, /\.md$/];
+const LEAVE_OUT = [/^next\/live\.html$/, /^next\/vendor\/supabase\//, /^worker\//, /^config\.js$/, /^next\/config\.js$/, /^push\//, /^link\//, /^v2-entry\.js$/, /^CNAME$/, /node_modules/, /^\.git/, /^preview/, /^next\/db\//, /^next\/test\//, /^next\/backup-lock/, /\.md$/];
 if (out.startsWith(root + '/preview-dist')) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -22,6 +22,15 @@ writeFileSync(join(out, '_headers'), `/*
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
 `);
+// Optional: PREVIEW_AI_URL (your Workers AI Worker, https only) lets the preview's Ask screen call that one address.
+const ai = process.env.PREVIEW_AI_URL || '';
+if (ai) {
+  const u = new URL(ai); if (u.protocol !== 'https:') { console.error('PREVIEW_AI_URL must be https.'); process.exit(1); }
+  const page = join(out, 'next/index.html'); let h = readFileSync(page, 'utf8');
+  h = h.replace("connect-src 'none'", `connect-src ${u.origin}`).replace('<script type="module"', '<script src="preview-config.js"></script><script type="module"');
+  writeFileSync(page, h); writeFileSync(join(out, 'next/preview-config.js'), `window.L27_PREVIEW = ${JSON.stringify({ aiUrl: u.href })};\n`);
+  writeFileSync(join(out, '_headers'), readFileSync(join(out, '_headers'), 'utf8').replace("connect-src 'none'", `connect-src ${u.origin}`));
+}
 // The test page's "Check every screen" can run here, so branch layouts get measured in a real browser.
 // Nothing in the output may name the account entry or any Supabase address: every text file is read whole.
 const TEXT = /\.(html|m?js|css|json|txt|webmanifest|svg|map)$/i;
