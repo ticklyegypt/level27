@@ -285,3 +285,22 @@ test('in-app reminders: a deleted or archived record never shows, even with its 
   ops.deleteTask(s2, 'r'); assert.deepEqual(dueReminders(s2, T, 23 * 60), []);
   ops.restoreTask(s2, 'r'); assert.deepEqual(dueReminders(s2, T, 23 * 60).map(t => t.id), ['r']);
 });
+
+test('priority: Undo or Bring back makes a task the main or secondary priority again, only if that place is still free', () => {
+  const s = { days: {}, projects: {}, tasks: { m: { title: 'm', date: T, main: true }, a: { title: 'a', date: T, second: true }, b: { title: 'b', date: T, second: true } } };
+  ops.deleteTask(s, 'm'); ops.deleteTask(s, 'a');
+  assert.deepEqual([s.tasks.m.main, s.tasks.a.second, s.tasks.m.parkedRank, s.tasks.a.parkedRank], [false, false, 'main', 'second']);
+  ops.restoreTask(s, 'm'); ops.restoreTask(s, 'a');
+  assert.deepEqual([s.tasks.m.main, s.tasks.a.second, s.tasks.m.parkedRank, s.tasks.a.parkedRank], [true, true, null, null], 'back as they were');
+  // Taken meanwhile: the task comes back as an ordinary one and pushes nothing out.
+  ops.deleteTask(s, 'm'); s.tasks.n = { title: 'n', date: T, main: true }; ops.deleteTask(s, 'b'); s.tasks.c = { title: 'c', date: T, second: true };
+  ops.restoreTask(s, 'm'); ops.restoreTask(s, 'b');
+  assert.deepEqual([s.tasks.m.main, s.tasks.n.main], [false, true], 'the new main stays');
+  assert.equal(Object.values(s.tasks).filter(t => t.second).length, 2, 'never more than two secondary');
+  // Archived, deleted, brought back to the Archive, then taken out: remembered the whole way.
+  s.tasks.z = { title: 'z', date: addDays(T, 1), second: true }; ops.archiveTask(s, 'z'); ops.deleteTask(s, 'z'); ops.restoreTask(s, 'z');
+  assert.deepEqual([s.tasks.z.archived, s.tasks.z.second, s.tasks.z.parkedRank], [true, false, 'second']);
+  ops.unarchiveTask(s, 'z'); assert.deepEqual([s.tasks.z.second, s.tasks.z.parkedRank], [true, null]);
+  // A done task brought back keeps its XP rule and takes no rank.
+  s.tasks.d = { title: 'd', date: T, second: true, done: true, doneDate: T }; ops.deleteTask(s, 'd'); ops.restoreTask(s, 'd'); assert.equal(s.tasks.d.second, false);
+});

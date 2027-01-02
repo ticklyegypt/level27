@@ -44,7 +44,7 @@ export function taskForm({ id, main = false, second = false, date, project, spac
             x.dropped = status === 'dropped';
             if (status === 'done') { x.done = true; x.doneDate = f.doneDate.value || x.doneDate || T; x.doneAt ||= Date.now(); if (!wasDone) xpAdd(st.days[x.doneDate] ||= newDay(x.doneDate), x.area || 'mind', 10); }
             else { if (wasDone) { const d = st.days[t.doneDate]; if (d) xpAdd(d, t.area || 'mind', -10); } x.done = false; x.doneDate = null; x.doneAt = null; }
-            if (x.archived) { x.parkedReminder = x.reminder ? { reminder: x.reminder, remindOn: x.remindOn } : null; x.reminder = ''; x.remindOn = ''; x.main = false; x.second = false; }
+            if (x.archived) { x.parkedReminder = x.reminder ? { reminder: x.reminder, remindOn: x.remindOn } : null; x.reminder = ''; x.remindOn = ''; if (!x.parkedRank && (x.main || x.second)) x.parkedRank = x.main ? 'main' : 'second'; x.main = false; x.second = false; }
             if (!rank) { x.main = false; x.second = false; } });
           if (rank && !t.archived && status !== 'done' && status !== 'dropped' && rank !== (t.main ? 'main' : t.second ? 'second' : '')) setRank(id, rank, date || T);
         } else newTask({ ...o, main: rank === 'main', second: rank === 'second' });
