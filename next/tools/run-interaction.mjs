@@ -23,5 +23,11 @@ await page.goto(`http://127.0.0.1:${port}/next/test.html?it=1`);
 await page.waitForFunction(() => window.IT, null, { timeout: 8 * 60000 });
 const summary = await page.evaluate(() => window.IT), fails = await page.$$eval('#itout li.bad', l => l.map(x => x.textContent));
 console.log(summary); fails.forEach(f => console.log(f));
+// Then every screen at 360, 390, 768, 1280 and 1600 px wide, on a fresh page: nothing cut off, overlapping or too small.
+const lay = await (await browser.newContext({ viewport: { width: 1700, height: 1000 }, timezoneId: 'Africa/Cairo' })).newPage();
+await lay.route(u => !/^http:\/\/127\.0\.0\.1:/.test(u.href), r => r.abort());
+await lay.goto(`http://127.0.0.1:${port}/next/test.html`); await lay.waitForTimeout(1500);
+await lay.click('#all'); await lay.waitForFunction(() => window.RESULT, null, { timeout: 8 * 60000 });
+const layout = await lay.evaluate(() => window.RESULT); console.log('Layout:', layout);
 await browser.close(); server.close();
-const m = summary.match(/(\d+) of (\d+) pass/); process.exit(m && m[1] === m[2] && +m[2] > 0 ? 0 : 1);
+const m = summary.match(/(\d+) of (\d+) pass/); process.exit(m && m[1] === m[2] && +m[2] > 0 && /^All \d+ screens pass/.test(layout) ? 0 : 1);

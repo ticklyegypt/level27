@@ -52,7 +52,7 @@ jobs:
         with: { node-version: '22' }
       - run: npm install --no-save --no-package-lock playwright-core
       - run: node preview/build.mjs
-      - name: Interaction tests in Chrome
+      - name: Interaction tests and every screen at 5 widths, in Chrome
         run: node next/tools/run-interaction.mjs
   live-site:
     # Confirms the live site serves exactly main's files. Public pages only; read-only.
