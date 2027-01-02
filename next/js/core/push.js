@@ -131,7 +131,7 @@ async function check({ sb, userId, cfg = window.L27_CONFIG, fetchImpl = fetch, n
 export async function listDevices({ sb }) {
   // Newer status columns first (last_seen_at, then last_ok_at and last_fail_*); an older database gets the shorter list.
   let r;
-  for (const cols of ['endpoint, device, updated_at, last_ok_at, last_fail_at, last_fail, last_seen_at', 'endpoint, device, updated_at, last_ok_at, last_fail_at, last_fail', 'endpoint, device, updated_at']) {
+  for (const cols of ['endpoint, device, updated_at, last_ok_at, last_fail_at, last_fail, last_seen_at, last_opened_at', 'endpoint, device, updated_at, last_ok_at, last_fail_at, last_fail', 'endpoint, device, updated_at']) {
     r = await sb.from('l27_push_subs').select(cols).order('updated_at', { ascending: false }); if (!r.error) break;
   }
   return r.error ? [] : r.data;

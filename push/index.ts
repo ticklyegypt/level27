@@ -4,8 +4,9 @@
 //   POST {"action":"tick"}       -> sends the reminders that are due now (run every 5 minutes by pg_cron)
 //   POST {"action":"test"} + the signed-in user's token -> sends a test to that user's devices
 //   POST {"action":"preview"} + the signed-in user's token -> today's reminders for that user, with times. Sends nothing, saves nothing.
-//   POST {"action":"seen", endpoint, rid} -> from a device's service worker after it showed a notification. Saves only the
-//        time, on that device's own row, and only when the one-time id matches the last one sent to it.
+//   POST {"action":"receipt", kind: "shown"|"opened", endpoint, rid} -> from a device's service worker after it showed a
+//        notification, or after you tapped it. Saves only the time, on that device's own row, only for the latest
+//        notification sent to that device, within 24 hours, and each step only once.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 // ---- core start (plain JavaScript, tested outside Supabase) ----
@@ -147,7 +148,7 @@ async function deliver(subs: any[], payload: unknown) {
       const rid = newRid();
       const status = await sendPush(s, { ...(payload as any), rid, ack: ACK }, k, SUBJECT);
       if (status === 404 || status === 410) await db.from('l27_push_subs').delete().eq('user_id', s.user_id).eq('endpoint', s.endpoint);
-      else if (status < 300) { sent++; await mark(s, { last_ok_at: new Date().toISOString(), last_rid: rid }); }
+      else if (status < 300) { sent++; await mark(s, { last_ok_at: new Date().toISOString(), last_rid: rid, last_rid_at: new Date().toISOString(), rid_state: 'sent' }); }
       else { console.log('push refused', status, new URL(s.endpoint).host); await mark(s, { last_fail_at: new Date().toISOString(), last_fail: String(status) }); }
     } catch (e) { console.log('push failed', String(e)); await mark(s, { last_fail_at: new Date().toISOString(), last_fail: 'error' }); }
   }
@@ -185,6 +186,7 @@ async function tick() {
     }
   }
   if (now.mins < 5) await db.from('l27_push_sent').delete().lt('sent_at', new Date(Date.now() - 40 * 864e5).toISOString());
+  if (now.mins < 5) await tidyReceipts();
   return { ok: true, users: byUser.size, sent, released, at: `${now.date} ${hm(now.mins)}` };
 }
 async function signedIn(req: Request) {
@@ -211,14 +213,25 @@ async function test(req: Request) {
   return json({ ok: true, devices: subs.data.length, sent });
 }
 
-// No sign-in: a service worker has none. The one-time id is the proof, and a wrong one changes nothing.
-// The answer is the same either way, so it tells a caller nothing about which devices exist.
-async function seen(body: any) {
-  const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '', rid = typeof body.rid === 'string' ? body.rid : '';
-  if (!/^[0-9a-f]{32}$/.test(rid) || !/^https:\/\//.test(endpoint) || endpoint.length > 1000) return { ok: true };
-  const r = await db.from('l27_push_subs').update({ last_seen_at: new Date().toISOString() }).eq('endpoint', endpoint).eq('last_rid', rid);
-  if (r.error) console.log('seen not saved', r.error.message);
+// No sign-in: a service worker has none. The one-time id is the proof: 128 random bits, made for one notification to
+// one device, replaced by the next send, valid 24 hours, and each step (shown, opened) counts once. A wrong, old,
+// expired or repeated id changes nothing, and the answer is the same either way, so it tells a caller nothing.
+// Receipts never touch the sent-reminder log, so a lost or failed receipt can never cause a second send.
+const RECEIPT_HOURS = 24;
+async function receipt(body: any, now = Date.now()) {
+  const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '', rid = typeof body.rid === 'string' ? body.rid : '', kind = body.kind;
+  if (!/^[0-9a-f]{32}$/.test(rid) || !/^https:\/\//.test(endpoint) || endpoint.length > 1000 || (kind !== 'shown' && kind !== 'opened')) return { ok: true };
+  const at = new Date(now).toISOString(), since = new Date(now - RECEIPT_HOURS * 36e5).toISOString();
+  const cols = kind === 'shown' ? { rid_state: 'shown', last_seen_at: at } : { rid_state: 'opened', last_opened_at: at };
+  const from = kind === 'shown' ? ['sent'] : ['sent', 'shown'];
+  const r = await db.from('l27_push_subs').update(cols).eq('endpoint', endpoint).eq('last_rid', rid).in('rid_state', from).gt('last_rid_at', since);
+  if (r.error) console.log('receipt not saved', r.error.message);
   return { ok: true };
+}
+// Once a day: forget one-time ids older than 24 hours, so none is kept longer than it can be used.
+async function tidyReceipts(now = Date.now()) {
+  const r = await db.from('l27_push_subs').update({ last_rid: null, last_rid_at: null, rid_state: null }).lt('last_rid_at', new Date(now - RECEIPT_HOURS * 36e5).toISOString());
+  if (r.error) console.log('receipt tidy failed', r.error.message);
 }
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -234,7 +247,7 @@ Deno.serve(async (req) => {
     }
     if (body.action === 'test') return await test(req);
     if (body.action === 'preview') return await preview(req);
-    if (body.action === 'seen') return json(await seen(body));
+    if (body.action === 'receipt') return json(await receipt(body));
     return json({ ok: true, name: 'l27-push' });
   } catch (e) {
     console.log('error', String((e as any)?.message || e));

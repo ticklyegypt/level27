@@ -28,11 +28,13 @@ self.addEventListener('fetch', e => {
 });
 
 // Existing reminders can be delivered to installed V2 devices once subscribed.
-// After showing a reminder, tell the reminder service it was shown here (time only), so Reminders can say
-// "shown on this device" and not only "accepted by the push service". Only to the reminder service's own address.
+// Receipts: after showing a reminder, and again if you tap it, tell the reminder service (the time only), so Reminders
+// can say "shown on this device" and "opened" apart from "accepted by the push service". Only the one-time id and this
+// device's subscription address are sent, only to the reminder service's own address. A failed receipt is dropped.
 const ackOk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&/\.supabase\.co$/.test(x.hostname)&&x.pathname==='/functions/v1/l27-push'&&!x.search&&!x.username;}catch{return false;}};
-self.addEventListener('push',e=>{ let d={};try{d=e.data?.json()||{}}catch{};e.waitUntil((async()=>{await self.registration.showNotification(d.title||'Level 27',{body:d.body||'',icon:'../icon-192.png',tag:d.tag||'l27',data:{url:'./live.html'}});if(typeof d.rid==='string'&&/^[0-9a-f]{32}$/.test(d.rid)&&ackOk(d.ack)){try{const sub=await self.registration.pushManager.getSubscription();if(sub)await fetch(d.ack,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'seen',endpoint:sub.endpoint,rid:d.rid})});}catch{}}})()); });
+const receipt=async(d,kind)=>{if(typeof d?.rid!=='string'||!/^[0-9a-f]{32}$/.test(d.rid)||!ackOk(d.ack))return;try{const sub=await self.registration.pushManager.getSubscription();if(sub)await fetch(d.ack,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'receipt',kind,endpoint:sub.endpoint,rid:d.rid})});}catch{}};
+self.addEventListener('push',e=>{ let d={};try{d=e.data?.json()||{}}catch{};e.waitUntil((async()=>{await self.registration.showNotification(d.title||'Level 27',{body:d.body||'',icon:'../icon-192.png',tag:d.tag||'l27',data:{url:'./live.html',rid:d.rid,ack:d.ack}});await receipt(d,'shown');})()); });
 // The browser renewed this device's subscription: make the new one with the same service key, then tell any open
 // Level 27 page, which saves it to your account (the worker has no sign-in of its own).
 self.addEventListener('pushsubscriptionchange',e=>{e.waitUntil((async()=>{const k=e.oldSubscription?.options?.applicationServerKey;if(k&&!e.newSubscription){try{await self.registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});}catch{}}const cs=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const c of cs)c.postMessage({type:'l27-push-changed'});})());});
-self.addEventListener('notificationclick',e=>{e.notification.close();const url=new URL('./live.html',self.registration.scope).href;e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{const c=cs.find(c=>c.url.startsWith(url));return c?c.focus():self.clients.openWindow(url);}));});
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(receipt(e.notification.data,'opened'));const url=new URL('./live.html',self.registration.scope).href;e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{const c=cs.find(c=>c.url.startsWith(url));return c?c.focus():self.clients.openWindow(url);}));});

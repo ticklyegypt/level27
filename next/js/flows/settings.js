@@ -50,6 +50,7 @@ async function liveReminders() {
   const me = devices.find(d => d.endpoint === mine), last = push.lastCheck();
   const health = [me?.last_ok_at ? `Last reminder accepted by the push service for this device: ${when(me.last_ok_at)}. That means it was sent, not that the device showed it.` : me && 'last_ok_at' in me ? 'No reminder accepted by the push service for this device yet, since these times started being kept.' : '',
     me?.last_seen_at ? `Last reminder shown on this device: ${when(me.last_seen_at)} (the device reported it).` : me && 'last_seen_at' in me && me.last_ok_at ? 'This device hasn\u2019t reported showing a reminder yet.' : '',
+    me?.last_opened_at ? `Last reminder tapped open here: ${when(me.last_opened_at)}. Showing or opening doesn\u2019t tell whether it was read.` : '',
     me?.last_fail_at && (!me.last_ok_at || me.last_fail_at > me.last_ok_at) ? `The last try failed (${me.last_fail === 'error' ? 'no answer' : 'code ' + me.last_fail}) at ${when(me.last_fail_at)}.` : '',
     last?.repaired ? `Reconnected automatically at ${when(last.at)}.` : last?.state === 'broken' ? `Reconnecting failed at ${when(last.at)}: ${last.why}` : ''].filter(Boolean);
   const list = editable ? remForm(r) : REM.map(([k, l]) => `<div class="kv"><span>${esc(l)}</span><b>${(typeof r[k] === 'boolean' ? r[k] : r[k]?.on) !== false ? 'On' : 'Off'}</b></div>`).join('') + '<p class="note">Times and on or off become editable here once the updated reminder service is in place.</p>';

@@ -38,12 +38,20 @@ sheet still said "On", because it only looked at the browser's copy. No reminder
   phone. A receipt would need the phone to report back, which is a separate change.
 - Pending, not passed: a real automatic repair on the phone.
 
-## Shown on this device (branch claude/push-receipt, needs your yes)
-- Each send carries a new one-time id for that device. After the phone shows the notification, its service worker
-  sends back only that id and its own subscription address, to the reminder service's own address (checked in sw.js).
-- The reminder service saves only the time (`last_seen_at`), on that device's row, and only when the id matches the
-  last one sent to it. A wrong or old id changes nothing, and the answer is the same either way.
-- Reminders then shows both: "accepted by the push service" and "shown on this device (the device reported it)".
-  "Shown" means the browser on the device displayed it; it can't tell whether you looked at it.
-- Database: two empty columns (`last_rid`, `last_seen_at`), files `next/db/push-receipt/`, tested on a stand-in
-  (rows and rules unchanged, undo exact). Function: `push-receipt/index.ts`; undo `push-receipt/rollback-live-v4.ts`.
+## Phone receipts (branch claude/push-receipt, approved Jan 2, 8:26 PM)
+Three states, kept apart in You > Reminders:
+- **Accepted:** the push service (Google's for Chrome) took the reminder. It does not mean the phone got it.
+- **Shown:** the phone's browser displayed it and reported back. It does not mean you saw or read it.
+- **Opened:** you tapped it. It still doesn't tell whether you read it, and the app never says you did.
+
+How a receipt is checked:
+- Each notification to each device carries its own one-time id (128 random bits), bound to that device's row.
+- The id is refused after 24 hours, after a newer notification to that device, and for a step already counted
+  (shown once, opened once; no going back). A wrong, old or repeated id changes nothing, and every answer is the same.
+- Only the step, the device's subscription address and the id are sent, only to the reminder service's own address.
+- Kept per device: the id with its time and state, and the last shown and opened times. No reminder text.
+- Ids older than 24 hours are cleared once a day inside the existing 5-minute job (no new scheduled job).
+- Receipts never touch the sent-reminder log, so a lost or failed receipt can never cause a second send.
+
+Files: database `next/db/push-receipt/` (five empty columns; snapshot includes scheduled jobs), function
+`push-receipt/index.ts`, undo `push-receipt/rollback-live-v4.ts`, then `3-rollback.sql`.
